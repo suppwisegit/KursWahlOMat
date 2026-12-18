@@ -24,9 +24,9 @@ und ohne dass Daten das Gerät verlassen**.
   Physik/Chemie bei Biologie als einziger NW, Sport-Theorie, künstlerisches
   Fach, EK Studium und Beruf) und prüft 132–138 Jahreswochenstunden sowie
   mindestens 32 Kurse. Freiwillige Zusatzkurse sind wählbar.
-- **Semantischer Assistent:** Antworten werden lokal aus der Engine erzeugt
-  („Passt meine Wahl?“, „Was wäre, wenn …?“, „Welche Zeile ist das?“,
-  „Wie viele Stunden habe ich?“). Kein Sprachmodell, keine Halluzinationen.
+- **Geführter Fragen-Flow:** Eine Frage pro Schritt mit Fortschrittsbalken.
+  Unmögliche Fächer sind antippbar – die App erklärt die Blockade und bietet
+  konkrete Lösungsvorschläge an.
 - **Mobil & offline:** PWA (installierbar), funktioniert nach dem ersten Laden
   auch offline. Die Eingaben werden nur lokal im Browser gespeichert.
 
@@ -40,8 +40,6 @@ src/
     validate.ts     Zeilen-Matching (LK-Paar ungeordnet) + globale Regeln + Diagnose
     plan.ts         Pflichtkurs-/Plan-Logik (132–138 Std., 32 Kurse, Bedingungen)
     types.ts
-  chat/
-    chat.ts         Intent-Erkennung + Antworten aus der Engine (kein LLM)
   components/
     SubjectGrid.tsx Fachauswahl, nach Aufgabenfeldern gruppiert
     PlanView.tsx    Übersichtsplan im Formular-Look + Semesterkarten

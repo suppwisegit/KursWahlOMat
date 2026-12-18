@@ -1,7 +1,8 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
 import PlanView from './components/PlanView';
+import SubjectGrid from './components/SubjectGrid';
+import { PrimaryButton, SecondaryButton } from './components/ui';
 import { OfficialPlan } from './components/OfficialPlan';
-import ChatPanel from './components/ChatPanel';
 import { SUBJECTS, AF_SUBJECTS, subjectName } from './domain/subjects';
 import type { SubjectId, CourseId } from './domain/subjects';
 import { validateSelection, matchingRows, possibleSubjects, pfSubjects, nearestForPartial, allowedText, SLOT_LABELS } from './domain/validate';
@@ -10,7 +11,7 @@ import { EMPTY_SELECTION, EMPTY_EXTRAS } from './domain/types';
 import type { SelectionState, PlanExtras, ExtraCourse, PkForm } from './domain/types';
 
 const STORAGE_KEY = 'kurswahlomat-v2';
-type MobileTab = 'wahl' | 'plan' | 'chat';
+type MobileTab = 'wahl' | 'plan';
 type SelectSlot = 'lk1' | 'lk2' | 'pf3' | 'pf4' | 'pkRef' | 'pkBez';
 type StepId = 'lk' | 'pf3' | 'pf4' | 'pkForm' | 'pkRef' | 'pkBez' | 'pflicht' | 'extras' | 'plan';
 
@@ -60,11 +61,31 @@ export default function App() {
     return 'pflicht';
   });
   const [blocked, setBlocked] = useState<BlockedInfo | null>(null);
+  const dialogRef = useRef<HTMLDivElement>(null);
+
+  // Dialog: anfänglich fokussieren, Escape schließt, Fokus danach zurückgeben
+  useEffect(() => {
+    if (!blocked) return;
+    const prev = document.activeElement as HTMLElement | null;
+    dialogRef.current?.focus({ preventScroll: true });
+    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setBlocked(null); };
+    document.addEventListener('keydown', onKey);
+    return () => {
+      document.removeEventListener('keydown', onKey);
+      prev?.focus?.({ preventScroll: true });
+    };
+  }, [blocked]);
   const topRef = useRef<HTMLDivElement>(null);
+  const headingRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ selection, extras })); } catch { /* ignorieren */ }
   }, [selection, extras]);
+
+  // Fokus auf die neue Frage-Überschrift (Auto-Advance entzieht sonst den Fokus)
+  useEffect(() => {
+    headingRef.current?.focus({ preventScroll: true });
+  }, [step]);
 
   const validation = useMemo(() => validateSelection(selection), [selection]);
   const plan = useMemo(() => buildPlan(selection, extras), [selection, extras]);
@@ -144,7 +165,7 @@ export default function App() {
       return;
     }
     applySelect(slot, id);
-    if (nextStep) window.setTimeout(() => goto(nextStep), 180);
+    if (nextStep) window.setTimeout(() => goto(nextStep), 350);
   };
 
   const applySelect = (slot: SelectSlot, id: SubjectId) => {
@@ -194,7 +215,7 @@ export default function App() {
     { id: 'pkRef', label: 'Referenzfach', done: Boolean(selection.pkRef) },
     { id: 'pkBez', label: 'Bezugsfach', done: Boolean(selection.pkBez) },
     { id: 'pflicht', label: 'Pflichtkurse', done: plan.rowId !== null && plan.openRequirements.length === 0 },
-    { id: 'extras', label: 'Zusatzkurse', done: true },
+    { id: 'extras', label: 'Zusatzkurse', done: extras.extras.length > 0 },
     { id: 'plan', label: 'Dein Plan', done: validation.isValid },
   ];
   const stepIndex = Math.max(0, steps.findIndex((s) => s.id === step));
@@ -218,54 +239,19 @@ export default function App() {
     return s.size ? s : undefined;
   };
 
-  const SubjectQuestion = ({ slot, next }: { slot: SelectSlot; next?: StepId }) => {
-    const possible = possibleFor(slot);
-    const usedElsewhere = new Set<SubjectId>();
-    if (slot !== 'pkBez') {
-      (['lk1', 'lk2', 'pf3', 'pf4'] as SelectSlot[]).forEach((k) => {
-        if (k !== slot && selection[k]) usedElsewhere.add(selection[k] as SubjectId);
-      });
-    }
-    return (
-      <div className="space-y-4">
-        {Object.entries(AF_SUBJECTS).map(([af, subjects]) => (
-          <div key={af}>
-            <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-500">
-              <span className={`h-2 w-2 rounded-full ${AF_DOT[af]}`} />
-              {af === 'Weitere Fächer' ? 'Weitere Fächer' : `AF ${af}`}
-            </div>
-            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
-              {subjects.map((id) => {
-                const isSel = selection[slot] === id;
-                const impossible = !isSel && possible !== undefined && !possible.has(id);
-                const used = !isSel && usedElsewhere.has(id);
-                return (
-                  <button
-                    key={id} type="button"
-                    onClick={() => handleSelect(slot, id, next)}
-                    className={[
-                      'flex min-h-[52px] items-center justify-center rounded-xl border px-2 py-2 text-center text-sm font-semibold leading-tight transition-all active:scale-[0.97]',
-                      isSel
-                        ? 'border-blue-700 bg-blue-700 text-white shadow-md shadow-blue-200'
-                        : impossible || used
-                          ? 'border-dashed border-slate-300 bg-slate-50 text-slate-400'
-                          : 'border-slate-200 bg-white text-slate-800 shadow-sm hover:border-blue-400 hover:bg-blue-50',
-                    ].join(' ')}
-                  >
-                    {SUBJECTS[id].name}
-                    {(impossible || used) && !isSel && <span aria-hidden className="ml-1 text-[10px]">⚠</span>}
-                  </button>
-                );
-              })}
-            </div>
-          </div>
-        ))}
-        <p className="text-xs leading-relaxed text-slate-500">
-          Fächer mit ⚠ passen (noch) nicht zu deiner bisherigen Wahl. Tippe sie trotzdem an – ich erkläre dir, warum, und biete eine Lösung an.
-        </p>
-      </div>
-    );
-  };
+  const SubjectQuestion = ({ slot, next }: { slot: SelectSlot; next?: StepId }) => (
+    <div className="space-y-4">
+      <SubjectGrid
+        selected={selection[slot]}
+        onSelect={(id) => handleSelect(slot, id, next)}
+        possible={possibleFor(slot)}
+        compact
+      />
+      <p className="text-xs leading-relaxed text-slate-500">
+        Gestrichelt markierte Fächer passen (noch) nicht zu deiner bisherigen Wahl. Tippe sie trotzdem an – ich erkläre dir, warum, und biete eine Lösung an.
+      </p>
+    </div>
+  );
 
   const toggleExtra = (subject: CourseId) => {
     setExtras((prev) => {
@@ -307,7 +293,7 @@ export default function App() {
 
   const header = (title: string, hint: string) => (
     <div className="mb-4">
-      <h2 className="text-xl font-black text-slate-900 sm:text-2xl">{title}</h2>
+      <h2 ref={headingRef} tabIndex={-1} className="text-xl font-black text-slate-900 outline-none sm:text-2xl">{title}</h2>
       <p className="mt-1 text-sm leading-relaxed text-slate-600">{hint}</p>
     </div>
   );
@@ -353,7 +339,7 @@ export default function App() {
               ] as [PkForm, string, string][]).map(([form, title, desc]) => (
                 <button
                   key={form} type="button"
-                  onClick={() => { setSelection((p) => ({ ...p, pkForm: form })); window.setTimeout(() => goto('pkRef'), 180); }}
+                  onClick={() => { setSelection((p) => ({ ...p, pkForm: form })); window.setTimeout(() => goto('pkRef'), 350); }}
                   className={`min-h-[120px] rounded-2xl border-2 p-4 text-left transition-all active:scale-[0.98] ${selection.pkForm === form ? 'border-blue-700 bg-blue-700 text-white shadow-md' : 'border-slate-200 bg-white hover:border-blue-400'}`}
                 >
                   <span className="block text-lg font-black">{title} ({form})</span>
@@ -396,7 +382,6 @@ export default function App() {
                 ))}
                 <div className="flex flex-wrap gap-2">
                   <button type="button" onClick={() => goto('lk')} className="min-h-[48px] rounded-full bg-slate-900 px-5 text-sm font-bold text-white active:scale-95">Zur 1. Frage (LKs)</button>
-                  <button type="button" onClick={() => setTab('chat')} className="min-h-[48px] rounded-full border border-slate-300 bg-white px-5 text-sm font-bold text-slate-800 active:scale-95">Assistent fragen</button>
                 </div>
               </div>
             )}
@@ -437,7 +422,7 @@ export default function App() {
                     const active = extras.extras.some((e) => e.subject === c.id);
                     return (
                       <button
-                        key={c.id} type="button" onClick={() => toggleExtend(c.id)}
+                        key={c.id} type="button" aria-pressed={active} onClick={() => toggleExtend(c.id)}
                         className={`min-h-[48px] rounded-full border px-4 py-2 text-sm font-bold transition-all active:scale-95 ${active ? 'border-blue-700 bg-blue-700 text-white shadow' : 'border-slate-300 bg-white text-slate-700 hover:border-blue-400'}`}
                       >
                         {active ? '✓ ' : '+ '}{c.name} auf 4 Halbjahre erweitern
@@ -469,7 +454,7 @@ export default function App() {
                       {([2, 4] as const).map((n) => (
                         <button key={n} type="button" onClick={() => setExtraSemesters(e.subject, n)} className={`min-h-[40px] rounded-full px-3 text-xs font-black ${e.semesters === n ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 ring-1 ring-slate-300'}`}>{n} Halbjahre</button>
                       ))}
-                      <button type="button" onClick={() => toggleExtra(e.subject)} className="min-h-[40px] rounded-full px-2 text-base font-black text-red-500" aria-label={`${subjectName(e.subject)} entfernen`}>×</button>
+                      <button type="button" onClick={() => toggleExtra(e.subject)} className="flex h-11 w-11 items-center justify-center rounded-full px-2 text-lg font-black text-red-600" aria-label={`${subjectName(e.subject)} entfernen`}>×</button>
                     </span>
                   </li>
                 ))}
@@ -488,7 +473,7 @@ export default function App() {
   };
 
   return (
-    <div className="min-h-screen pb-28 lg:pb-10">
+    <div id="app-shell" className="min-h-screen pb-28 lg:pb-10">
       <header className="no-print sticky top-0 z-40 border-b border-slate-200 bg-white/95 shadow-sm backdrop-blur">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4">
           <div className="flex min-w-0 items-center gap-3">
@@ -499,8 +484,8 @@ export default function App() {
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-2">
-            {plan.rowId && <span className="hidden rounded-full bg-emerald-100 px-3 py-1 text-xs font-black text-emerald-800 sm:inline">Zeile {plan.rowId}</span>}
-            <button type="button" onClick={resetAll} className="min-h-[40px] whitespace-nowrap rounded-full px-2 text-[11px] font-bold uppercase tracking-wide text-slate-400 hover:text-red-600">
+            {plan.rowId && <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-black text-emerald-800">Zeile {plan.rowId}</span>}
+            <button type="button" onClick={resetAll} className="min-h-[44px] whitespace-nowrap rounded-full px-3 text-[11px] font-bold uppercase tracking-wide text-slate-500 hover:text-red-600">
               Zurücksetzen
             </button>
           </div>
@@ -508,33 +493,39 @@ export default function App() {
         <div className="mx-auto max-w-7xl px-4 pb-3">
           <div className="mb-1.5 flex items-center justify-between text-[11px] font-bold uppercase tracking-wide text-slate-500">
             <span>Schritt {stepIndex + 1} von {steps.length}: {steps[stepIndex].label}</span>
-            <span>{Math.round(((stepIndex + 1) / steps.length) * 100)}%</span>
+            <span>{Math.round((steps.filter((x) => x.done).length / steps.length) * 100)}% erledigt</span>
           </div>
-          <div className="h-2 overflow-hidden rounded-full bg-slate-200">
-            <div className="h-full rounded-full bg-blue-600 transition-all duration-300" style={{ width: `${((stepIndex + 1) / steps.length) * 100}%` }} />
+          <div className="flex gap-1" role="progressbar" aria-valuenow={stepIndex + 1} aria-valuemin={1} aria-valuemax={steps.length} aria-label={`Schritt ${stepIndex + 1} von ${steps.length}`}>
+            {steps.map((st) => (
+              <span key={st.id} className={`h-2 flex-1 rounded-full transition-colors ${st.done ? 'bg-emerald-500' : st.id === step ? 'bg-blue-600' : 'bg-slate-200'}`} />
+            ))}
           </div>
         </div>
       </header>
 
       <main className="mx-auto max-w-7xl px-4 py-5">
-        <div ref={topRef} className="grid gap-6 lg:grid-cols-3">
-          <div className="min-w-0 lg:col-span-2">
+        <div ref={topRef} className="mx-auto w-full max-w-3xl">
+          <div className="min-w-0">
             <div className={tab === 'wahl' || tab === 'plan' ? 'block' : 'hidden lg:block'}>
-              <div className="mx-auto w-full max-w-2xl lg:max-w-none">
+              <div key={step} className="mx-auto w-full max-w-2xl animate-slide-up lg:max-w-none">
                 {renderStep()}
                 {step !== 'plan' && (
-                  <div className="mt-8 flex items-center justify-between gap-3">
-                    {prevStep ? (
-                      <button type="button" onClick={() => goto(prevStep)} className="min-h-[52px] rounded-full border border-slate-300 bg-white px-5 text-sm font-bold text-slate-800 shadow-sm transition-transform active:scale-95">
-                        ← Zurück
-                      </button>
-                    ) : <span />}
-                    <button
-                      type="button" disabled={!canContinue} onClick={() => nextStep && goto(nextStep)}
-                      className="min-h-[52px] flex-1 rounded-full bg-blue-700 px-6 text-base font-black text-white shadow-md shadow-blue-200 transition-all enabled:active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400 disabled:shadow-none sm:flex-none sm:px-8"
-                    >
-                      Weiter →
-                    </button>
+                  <div className="sticky bottom-20 z-30 -mx-4 mt-8 bg-gradient-to-t from-slate-50 via-slate-50/95 to-transparent px-4 pb-2 pt-4 lg:bottom-4 lg:bg-none lg:py-0">
+                    <div className="flex items-center justify-between gap-3">
+                      {prevStep ? (
+                        <SecondaryButton onClick={() => goto(prevStep)} className="px-5">
+                          ← Zurück
+                        </SecondaryButton>
+                      ) : <span />}
+                      <PrimaryButton disabled={!canContinue} onClick={() => nextStep && goto(nextStep)} className="flex-1 px-6 text-base sm:flex-none sm:px-8">
+                        Weiter →
+                      </PrimaryButton>
+                    </div>
+                    {!canContinue && (
+                      <p aria-live="polite" className="mt-2 text-center text-xs font-semibold text-slate-500">
+                        Wähle oben eine Antwort aus, um weiterzugehen.
+                      </p>
+                    )}
                   </div>
                 )}
                 {step === 'plan' && (
@@ -546,7 +537,7 @@ export default function App() {
                   {steps.map((s, i) => (
                     <button
                       key={s.id} type="button" onClick={() => goto(s.id)}
-                      className={`min-h-[36px] rounded-full px-3 py-1.5 text-xs font-bold transition-colors ${s.id === step ? 'bg-slate-900 text-white' : s.done ? 'bg-emerald-100 text-emerald-900' : 'bg-slate-100 text-slate-600 hover:bg-blue-100'}`}
+                      className={`min-h-[44px] rounded-full px-3.5 py-2 text-xs font-bold transition-colors ${s.id === step ? 'bg-slate-900 text-white' : s.done ? 'bg-emerald-100 text-emerald-900' : 'bg-slate-100 text-slate-600 hover:bg-blue-100'}`}
                     >
                       {s.done && s.id !== step ? '✓ ' : ''}{i + 1}. {s.label}
                     </button>
@@ -556,35 +547,30 @@ export default function App() {
             </div>
           </div>
 
-          <aside className={`${tab === 'chat' ? 'block' : 'hidden'} min-w-0 lg:sticky lg:top-32 lg:block lg:h-[calc(100vh-10rem)]`}>
-            <div className="h-[calc(100dvh-13rem)] lg:h-full">
-              <ChatPanel context={{ selection, extras }} />
-            </div>
-            <div className="no-print mt-4 hidden rounded-2xl border border-blue-100 bg-blue-50 p-4 lg:block">
-              <h4 className="mb-1 text-sm font-bold text-blue-900">Gut zu wissen</h4>
-              <p className="text-xs leading-relaxed text-blue-800">
-                Maßgeblich ist am Ende das Beratungsgespräch mit der Oberstufenkoordination. Diese App ersetzt es nicht – sie nimmt dir nur das Tabellen- und Formularwirrwarr ab.
-              </p>
-            </div>
-          </aside>
+
         </div>
       </main>
 
       <nav className="no-print fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white shadow-[0_-4px_20px_rgba(15,23,42,0.08)] lg:hidden" aria-label="Hauptnavigation">
-        <div className="safe-bottom grid grid-cols-3">
+        <div className="safe-bottom grid grid-cols-2">
           {([
-            ['wahl', '✎', 'Fragen'],
-            ['plan', '▦', plan.rowId ? `Plan · ${plan.rowId}` : 'Plan'],
-            ['chat', '💬', 'Hilfe'],
-          ] as [MobileTab, string, string][]).map(([t, icon, label]) => (
+            ['wahl', 'Fragen', (
+              <svg key="i1" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden="true"><path d="M9.5 6h11M9.5 12h11M9.5 18h11" /><path d="M4 5.5l1 1L7 4.5M4 11.5l1 1 2-2M4 17.5l1 1 2-2" /></svg>
+            )],
+            ['plan', plan.rowId ? `Plan · ${plan.rowId}` : 'Plan', (
+              <svg key="i2" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 9h18M3 14h18M9 4v16M15 4v16" /></svg>
+            )],
+          ] as [MobileTab, string, React.ReactNode][]).map(([t, label, icon]) => (
             <button
               key={t} type="button"
               onClick={() => { setTab(t); if (t === 'plan') goto('plan'); if (t === 'wahl' && step === 'plan') goto(steps[0].id); }}
-              className={`flex min-h-[56px] flex-col items-center justify-center gap-0.5 text-[11px] font-bold ${tab === t ? 'text-blue-700' : 'text-slate-500'}`}
+              className={`flex min-h-[56px] items-center justify-center gap-2 px-4 py-2 text-[13px] font-bold transition-colors ${tab === t ? 'text-blue-700' : 'text-slate-500'}`}
               aria-current={tab === t ? 'page' : undefined}
             >
-              <span className="text-lg leading-none" aria-hidden>{icon}</span>
-              {label}
+              <span className={`flex items-center gap-2 rounded-full px-3.5 py-1.5 ${tab === t ? 'bg-blue-100' : ''}`}>
+                {icon}
+                {label}
+              </span>
             </button>
           ))}
         </div>
@@ -593,13 +579,14 @@ export default function App() {
       <OfficialPlan plan={plan} selection={selection} />
 
       {blocked && (
-        <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/60 p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label="Warum ist das nicht möglich?">
-          <div className="animate-pop max-h-[88dvh] w-full overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:max-w-lg sm:rounded-3xl">
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/60 p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-labelledby="blocked-title" onClick={(e) => { if (e.target === e.currentTarget) setBlocked(null); }}>
+          <div ref={dialogRef} tabIndex={-1} className="animate-pop max-h-[88dvh] w-full overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl outline-none sm:max-w-lg sm:rounded-3xl">
+            <div className="mx-auto mb-3 h-1.5 w-10 rounded-full bg-slate-300 sm:hidden" aria-hidden="true" />
             <div className="mb-2 flex items-start justify-between gap-3">
-              <h3 className="text-lg font-black leading-tight text-slate-900">
+              <h3 id="blocked-title" className="text-lg font-black leading-tight text-slate-900">
                 {SUBJECTS[blocked.subject].name} als {SLOT_TITLES[blocked.slot]} geht so nicht
               </h3>
-              <button type="button" onClick={() => setBlocked(null)} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-100 text-lg font-black text-slate-600" aria-label="Schließen">×</button>
+              <button type="button" onClick={() => setBlocked(null)} className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full bg-slate-100 text-lg font-black text-slate-600" aria-label="Schließen">×</button>
             </div>
             <p className="text-sm leading-relaxed text-slate-700">{blocked.explanation}</p>
 

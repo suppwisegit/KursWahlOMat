@@ -11,7 +11,7 @@ export interface OfficialPlanProps {
 
 interface OfficialRow {
   /** PlanCourse.id this row reads from ('surfen' has no digital equivalent). */
-  id: CourseId | 'surfen';
+  id: CourseId | 'surfen' | 'skiSnow';
   label: string;
 }
 
@@ -57,7 +57,7 @@ const GROUPS: { title: string; rows: OfficialRow[] }[] = [
     rows: [
       { id: 'sp', label: 'SPORT' },
       { id: 'sportTheorie', label: 'SPORT-THEORIE' },
-      { id: 'surfen', label: 'SKI/SNOW-THEORIE' },
+      { id: 'skiSnow', label: 'SKI/SNOW-THEORIE' },
       { id: 'surfen', label: 'SURFEN' },
       { id: 'ekSub', label: 'EK STUDIUM & BERUF' },
     ],

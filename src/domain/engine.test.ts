@@ -2,7 +2,6 @@ import { describe, it, expect } from 'vitest';
 import { EMMY_ROWS } from './emmyTable';
 import { validateSelection, matchingRows, globalViolations, possibleSubjects } from './validate';
 import { buildPlan } from './plan';
-import { replyToMessage } from '../chat/chat';
 import { EMPTY_SELECTION, EMPTY_EXTRAS } from './types';
 import type { SelectionState } from './types';
 import type { SubjectId } from './subjects';
@@ -146,33 +145,6 @@ describe('Diagnose für ungültige Wahlen', () => {
     expect(res.isValid).toBe(false);
     expect(res.nearest.length).toBeGreaterThan(0);
     expect(res.nearest[0].mismatches.length).toBeGreaterThan(0);
-  });
-});
-
-describe('Semantischer Chat', () => {
-  const ctx = {
-    selection: { lk1: 'ma', lk2: 'ph', pf3: 'en', pf4: 'geo', pkForm: 'PP', pkRef: 'sp', pkBez: 'ph' } satisfies SelectionState,
-    extras: EMPTY_EXTRAS,
-  };
-
-  it('beantwortet „Passt meine Wahl?“ mit der Zeile', () => {
-    const r = replyToMessage('Passt meine Wahl?', ctx);
-    expect(r.text).toContain('27a');
-  });
-
-  it('beantwortet Paar-Fragen zu LKs', () => {
-    const r = replyToMessage('Kann ich Mathematik und Physik als LK nehmen?', ctx);
-    expect(r.text).toMatch(/Ja|passt/);
-  });
-
-  it('beantwortet Definitionsfragen ohne Halluzination', () => {
-    const r = replyToMessage('Was ist die 5. PK?', ctx);
-    expect(r.text).toContain('Präsentationsprüfung');
-  });
-
-  it('beantwortet Was-wäre-wenn mit Prüfungsfach', () => {
-    const r = replyToMessage('Was wäre, wenn ich Geschichte als 4. PF nehme?', ctx);
-    expect(r.text.length).toBeGreaterThan(10);
   });
 });
 
