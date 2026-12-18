@@ -190,6 +190,29 @@ describe('LK-Tausch-Invarianz (alle Zeilen)', () => {
   });
 });
 
+describe('Pflicht-Semester (PW als PF, Geschichte Q3/Q4)', () => {
+  const pwPf: SelectionState = { lk1: 'en', lk2: 'de', pf3: 'pw', pf4: 'ma', pkForm: 'BLL', pkRef: 'en', pkBez: 'ma' };
+
+  it('PW als 3. PF ist automatisch 4-semestrig', () => {
+    const plan = buildPlan(pwPf, EMPTY_EXTRAS);
+    const pw = plan.courses.find((c) => c.id === 'pw');
+    expect(pw?.semesters).toEqual(['Q1', 'Q2', 'Q3', 'Q4']);
+    expect(pw?.kind).toBe('PF3');
+  });
+
+  it('Geschichte-Pflicht liegt exakt in Q3/Q4', () => {
+    const plan = buildPlan(pwPf, EMPTY_EXTRAS);
+    const ge = plan.courses.find((c) => c.id === 'ge');
+    expect(ge?.semesters).toEqual(['Q3', 'Q4']);
+  });
+
+  it('Geschichte als Bezugsfach verlängert die Q3/Q4-Pflicht nicht auf 4 Halbjahre', () => {
+    const plan = buildPlan({ ...pwPf, pkBez: 'ge' }, EMPTY_EXTRAS);
+    const ge = plan.courses.find((c) => c.id === 'ge');
+    expect(ge?.semesters).toEqual(['Q3', 'Q4']);
+  });
+});
+
 describe('possibleSubjects (White-Screen-Regression)', () => {
   it('liefert für pkBez alle Fächer außer dem Referenzfach, ohne zu crashen', () => {
     const sel: SelectionState = { lk1: 'ma', lk2: 'ph', pf3: 'en', pf4: 'geo', pkForm: 'PP', pkRef: 'sp', pkBez: '' };

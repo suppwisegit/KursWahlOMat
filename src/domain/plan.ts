@@ -79,11 +79,9 @@ export function buildPlan(sel: SelectionState, extras: PlanExtras): PlanResult {
       // Sport als PK-Referenz: Sport-Theorie nötig
     }
   }
-  if (sel.pkBez && sel.pkBez !== sel.pkRef) {
-    if (acc.semCount(sel.pkBez) < 2) {
-      addSubj(sel.pkBez, placementFor2(sel.pkBez, 'Bezugsfach der 5. PK'), 'PK_BEZ', 'Bezugsfach der 5. PK (mind. 2 Halbjahre).', 3);
-    }
-  }
+  // Bezugsfach wird weiter unten (nach allen Pflichtregeln) angewendet,
+  // damit z. B. Geschichte als Pflicht in Q3/Q4 das Bezugsfach bereits erfüllt
+  // und nicht zusätzlich Q1/Q2 dazukommen.
 
   // Sportpraxis immer (4 Halbjahre, 2 Std.)
   acc.add('sp', ALL4, 'PFLICHT', 2, 'Sportpraxis ist Pflicht (4 Halbjahre, 2 Std./Woche).');
@@ -172,7 +170,14 @@ export function buildPlan(sel: SelectionState, extras: PlanExtras): PlanResult {
     }
   }
 
-  // Zusatz-/Wahlkurse des Nutzers
+  // Bezugsfach der 5. PK (mind. 2 Halbjahre) – erst nach den Pflichtregeln,
+  // damit eine bestehende Pflicht-Belegung (z. B. Geschichte Q3/Q4) zählt.
+  if (sel.pkBez && sel.pkBez !== sel.pkRef && acc.semCount(sel.pkBez) < 2) {
+    addSubj(sel.pkBez, placementFor2(sel.pkBez, 'Bezugsfach der 5. PK'), 'PK_BEZ', 'Bezugsfach der 5. PK (mind. 2 Halbjahre).', 3);
+  }
+
+  // Zusatz-/Wahlkurse des Nutzers (Prüfungsfächer sind hier wirkungslos –
+  // sie sind bereits automatisch 4-semestrig eingeplant)
   for (const ex of extras.extras) {
     const sems = ex.semesters === 4 ? ALL4 : ex.start === 'Q3' ? LAST2 : FIRST2;
     acc.add(ex.subject, sems, 'ZUSATZ', ex.subject in PSEUDO_COURSES ? PSEUDO_COURSES[ex.subject as keyof typeof PSEUDO_COURSES].hoursPerWeek : 3, 'Von dir gewählter Zusatz-/Wahlkurs.');

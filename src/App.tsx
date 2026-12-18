@@ -4,7 +4,7 @@ import { OfficialPlan } from './components/OfficialPlan';
 import ChatPanel from './components/ChatPanel';
 import { SUBJECTS, AF_SUBJECTS, subjectName } from './domain/subjects';
 import type { SubjectId, CourseId } from './domain/subjects';
-import { validateSelection, matchingRows, possibleSubjects, nearestForPartial, allowedText, SLOT_LABELS } from './domain/validate';
+import { validateSelection, matchingRows, possibleSubjects, pfSubjects, nearestForPartial, allowedText, SLOT_LABELS } from './domain/validate';
 import { buildPlan } from './domain/plan';
 import { EMPTY_SELECTION, EMPTY_EXTRAS } from './domain/types';
 import type { SelectionState, PlanExtras, ExtraCourse, PkForm } from './domain/types';
@@ -282,10 +282,28 @@ export default function App() {
     setExtras((prev) => (prev.extras.some((e) => e.subject === ex.subject) ? prev : { ...prev, extras: [...prev.extras, ex] }));
   };
 
-  const extraCandidates: CourseId[] = [
+  const extraCandidatesAll: CourseId[] = [
     ...(['in', 'fr', 'la', 'es', 'geo', 'phi', 'pw', 'ge', 'bi', 'ph', 'ch'] as SubjectId[]),
     'enZ', 'muZ', 'bioZ', 'geoZ',
   ];
+  // Prüfungsfächer (inkl. 5.-PK-Referenz) sind automatisch 4-semestrig und
+  // Pflichtkurse stehen schon im Plan – beides gehört nicht in die Zusatzwahl.
+  const pfOrRef = new Set<CourseId>([
+    ...pfSubjects(selection),
+    ...(selection.pkRef ? [selection.pkRef as CourseId] : []),
+  ]);
+  const planIds = new Set<CourseId>(plan.courses.map((c) => c.id));
+  const extraCandidates = extraCandidatesAll.filter((c) => !pfOrRef.has(c) && !planIds.has(c));
+  const extendCourses = plan.courses.filter((c) => c.semesters.length === 2 && c.kind === 'PFLICHT');
+  const extendIds = new Set<CourseId>(extendCourses.map((c) => c.id));
+  const toggleExtend = (subject: CourseId) => {
+    setExtras((prev) => {
+      if (prev.extras.some((e) => e.subject === subject)) {
+        return { ...prev, extras: prev.extras.filter((e) => e.subject !== subject) };
+      }
+      return { ...prev, extras: [...prev.extras, { subject, semesters: 4, start: 'Q1' }] };
+    });
+  };
 
   const header = (title: string, hint: string) => (
     <div className="mb-4">
@@ -408,7 +426,27 @@ export default function App() {
       case 'extras':
         return (
           <div>
-            {header('Freiwillige Zusatzkurse', 'Nur nötig, wenn du unter den Mindest-132 Stunden liegst (siehe Plan). Antippen fügt hinzu, erneutes Antippen entfernt. Informatik und weitere Fremdsprachen nur, wenn in Klasse 9/10 als WPU belegt.')}
+            {header('Freiwillige Zusatzkurse', 'Nur nötig, wenn du unter den Mindest-132 Stunden liegst (siehe Plan). Prüfungsfächer sind automatisch 4-semestrig und Pflichtkurse kommen aus der Emmy-Tabelle – deshalb stehen sie hier nicht zur Auswahl. Informatik und weitere Fremdsprachen nur, wenn in Klasse 9/10 als WPU belegt.')}
+            {extendCourses.length > 0 && (
+              <div className="mb-5 rounded-xl bg-slate-50 p-3">
+                <p className="mb-2 text-xs font-bold leading-relaxed text-slate-600">
+                  Diese Pflichtkurse hast du erst mit 2 Halbjahren im Plan – du kannst sie freiwillig auf 4 Halbjahre erweitern:
+                </p>
+                <div className="flex flex-wrap gap-2">
+                  {extendCourses.map((c) => {
+                    const active = extras.extras.some((e) => e.subject === c.id);
+                    return (
+                      <button
+                        key={c.id} type="button" onClick={() => toggleExtend(c.id)}
+                        className={`min-h-[48px] rounded-full border px-4 py-2 text-sm font-bold transition-all active:scale-95 ${active ? 'border-blue-700 bg-blue-700 text-white shadow' : 'border-slate-300 bg-white text-slate-700 hover:border-blue-400'}`}
+                      >
+                        {active ? '✓ ' : '+ '}{c.name} auf 4 Halbjahre erweitern
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
             <div className="flex flex-wrap gap-2">
               {extraCandidates.map((c) => {
                 const active = extras.extras.some((e) => e.subject === c);
@@ -422,11 +460,11 @@ export default function App() {
                 );
               })}
             </div>
-            {extras.extras.length > 0 && (
+            {extras.extras.filter((e) => !extendIds.has(e.subject)).length > 0 && (
               <ul className="mt-4 space-y-2">
-                {extras.extras.map((e) => (
+                {extras.extras.filter((e) => !extendIds.has(e.subject)).map((e) => (
                   <li key={e.subject} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2">
-                    <span className="text-sm font-bold text-slate-800">{subjectName(e.subject)}</span>
+                    <span className="text-sm font-bold text-slate-800">{subjectName(e.subject)}{pfOrRef.has(e.subject) ? ' (schon Prüfungsfach – wird ignoriert, bitte entfernen)' : ''}</span>
                     <span className="flex items-center gap-1.5">
                       {([2, 4] as const).map((n) => (
                         <button key={n} type="button" onClick={() => setExtraSemesters(e.subject, n)} className={`min-h-[40px] rounded-full px-3 text-xs font-black ${e.semesters === n ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 ring-1 ring-slate-300'}`}>{n} Halbjahre</button>
