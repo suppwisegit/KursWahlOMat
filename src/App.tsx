@@ -293,8 +293,8 @@ export default function App() {
 
   const header = (title: string, hint: string) => (
     <div className="mb-4">
-      <h2 ref={headingRef} tabIndex={-1} className="text-xl font-black text-slate-900 outline-none sm:text-2xl">{title}</h2>
-      <p className="mt-1 text-sm leading-relaxed text-slate-600">{hint}</p>
+      <h2 ref={headingRef} tabIndex={-1} className="text-[28px] font-black leading-[1.12] tracking-tight text-slate-950 outline-none sm:text-[34px]">{title}</h2>
+      <p className="mt-2 max-w-xl text-[15px] leading-relaxed text-slate-600">{hint}</p>
     </div>
   );
 
@@ -304,7 +304,15 @@ export default function App() {
         return (
           <div className="space-y-6">
             {header('Welche beiden Leistungskurse?', 'Wähle zuerst deinen 1., dann deinen 2. Leistungskurs (je 5 Std./Woche, 4 Halbjahre, schriftlich). Die Reihenfolge ist egal – vertauschte LKs geben dieselbe Emmy-Zeile.')}
-            <section className="rounded-2xl border border-blue-200 bg-blue-50/60 p-4">
+
+            <div className="sticky top-[7.5rem] z-20 mb-6 grid grid-cols-2 gap-2.5" aria-live="polite">
+              {(['lk1', 'lk2'] as const).map((slot, i) => (
+                <div key={slot} className={`rounded-3xl border-2 p-3.5 shadow-card transition-colors ${selection[slot] ? 'border-slate-900 bg-slate-900 text-white' : 'border-dashed border-slate-300 bg-white/80 text-slate-400 backdrop-blur'}`}>
+                  <div className="text-[10px] font-black uppercase tracking-[0.14em] opacity-70">{i === 0 ? '1. Leistungskurs' : '2. Leistungskurs'}</div>
+                  <div className="mt-0.5 truncate text-base font-black leading-tight">{selection[slot] ? SUBJECTS[selection[slot] as SubjectId].name : 'Noch offen'}</div>
+                </div>
+              ))}
+            </div>            <section className="rounded-2xl border border-blue-200 bg-blue-50/60 p-4">
               <h3 className="mb-3 text-base font-black text-slate-900">1. Leistungskurs {selection.lk1 && <span className="ml-2 rounded-full bg-blue-700 px-2.5 py-0.5 text-xs font-black text-white">{SUBJECTS[selection.lk1].name}</span>}</h3>
               <SubjectQuestion slot="lk1" />
             </section>
@@ -473,31 +481,33 @@ export default function App() {
   };
 
   return (
-    <div id="app-shell" className="min-h-screen pb-28 lg:pb-10">
-      <header className="no-print sticky top-0 z-40 border-b border-slate-200 bg-white/95 shadow-sm backdrop-blur">
-        <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4">
-          <div className="flex min-w-0 items-center gap-3">
-            <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-700 text-lg font-black text-white shadow">EN</div>
-            <div className="min-w-0">
-              <h1 className="truncate text-base font-black leading-tight text-slate-900">Emmy-Kurswahl-O-Mat</h1>
-              <p className="hidden truncate text-xs text-slate-500 sm:block">Oberstufen-Kurswahl · Emmy-Tabelle · ohne KI</p>
+    <div id="app-shell" className="min-h-screen bg-[#f4f6fb] pb-32 lg:pb-16" style={{ backgroundImage: 'radial-gradient(55rem 28rem at 110% -5%, rgba(37,99,235,0.16), transparent 60%), radial-gradient(45rem 24rem at -15% 8%, rgba(139,92,246,0.13), transparent 55%), radial-gradient(40rem 30rem at 50% 110%, rgba(16,185,129,0.10), transparent 60%)' }}>
+      <header className="no-print sticky top-0 z-40 overflow-hidden bg-gradient-to-br from-[#0a1730] via-[#123a8f] to-[#1d4ed8] text-white shadow-lift">
+        <div aria-hidden="true" className="pointer-events-none absolute -right-16 -top-24 h-56 w-56 rounded-full bg-white/10 blur-2xl" />
+        <div aria-hidden="true" className="pointer-events-none absolute -left-10 bottom-0 h-40 w-40 rounded-full bg-violet-400/20 blur-2xl" />
+        <div className="relative mx-auto max-w-7xl px-4 pb-4 pt-4">
+          <div className="flex items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-3">
+              <div className="flex h-11 w-11 shrink-0 -rotate-3 items-center justify-center rounded-2xl bg-white text-lg font-black text-blue-800 shadow-lg">EN</div>
+              <div className="min-w-0">
+                <h1 className="truncate text-lg font-black leading-tight tracking-tight">Emmy-Kurswahl-O-Mat</h1>
+                <p className="truncate text-xs font-semibold text-blue-200">Kurswahl · Emmy-Tabelle · ohne KI</p>
+              </div>
+            </div>
+            <div className="flex shrink-0 items-center gap-2">
+              {plan.rowId && <span className="rounded-full bg-amber-400 px-3 py-1.5 text-xs font-black text-amber-950 shadow">Zeile {plan.rowId}</span>}
+              <button type="button" onClick={resetAll} className="flex min-h-[44px] items-center rounded-full px-3 text-[11px] font-bold uppercase tracking-wide text-blue-200 transition-colors hover:bg-white/10 hover:text-white">
+                Reset
+              </button>
             </div>
           </div>
-          <div className="flex shrink-0 items-center gap-2">
-            {plan.rowId && <span className="rounded-full bg-emerald-100 px-3 py-1 text-xs font-black text-emerald-800">Zeile {plan.rowId}</span>}
-            <button type="button" onClick={resetAll} className="min-h-[44px] whitespace-nowrap rounded-full px-3 text-[11px] font-bold uppercase tracking-wide text-slate-500 hover:text-red-600">
-              Zurücksetzen
-            </button>
-          </div>
-        </div>
-        <div className="mx-auto max-w-7xl px-4 pb-3">
-          <div className="mb-1.5 flex items-center justify-between text-[11px] font-bold uppercase tracking-wide text-slate-500">
-            <span>Schritt {stepIndex + 1} von {steps.length}: {steps[stepIndex].label}</span>
+          <div className="mt-4 flex items-center justify-between text-[11px] font-black uppercase tracking-[0.14em] text-blue-200">
+            <span>Schritt {stepIndex + 1} von {steps.length} · {steps[stepIndex].label}</span>
             <span>{Math.round((steps.filter((x) => x.done).length / steps.length) * 100)}% erledigt</span>
           </div>
-          <div className="flex gap-1" role="progressbar" aria-valuenow={stepIndex + 1} aria-valuemin={1} aria-valuemax={steps.length} aria-label={`Schritt ${stepIndex + 1} von ${steps.length}`}>
+          <div className="mt-2 flex gap-1" role="progressbar" aria-valuenow={stepIndex + 1} aria-valuemin={1} aria-valuemax={steps.length} aria-label={`Schritt ${stepIndex + 1} von ${steps.length}`}>
             {steps.map((st) => (
-              <span key={st.id} className={`h-2 flex-1 rounded-full transition-colors ${st.done ? 'bg-emerald-500' : st.id === step ? 'bg-blue-600' : 'bg-slate-200'}`} />
+              <span key={st.id} className={`h-2 flex-1 rounded-full transition-colors ${st.done ? 'bg-emerald-400' : st.id === step ? 'bg-white' : 'bg-white/25'}`} />
             ))}
           </div>
         </div>
@@ -551,26 +561,24 @@ export default function App() {
         </div>
       </main>
 
-      <nav className="no-print fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white shadow-[0_-4px_20px_rgba(15,23,42,0.08)] lg:hidden" aria-label="Hauptnavigation">
-        <div className="safe-bottom grid grid-cols-2">
+      <nav className="no-print fixed inset-x-0 bottom-0 z-40 px-4 lg:hidden" aria-label="Hauptnavigation">
+        <div className="safe-bottom mx-auto mb-3 grid max-w-sm grid-cols-2 gap-1 rounded-full bg-slate-950/95 p-1.5 shadow-2xl backdrop-blur">
           {([
             ['wahl', 'Fragen', (
-              <svg key="i1" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden="true"><path d="M9.5 6h11M9.5 12h11M9.5 18h11" /><path d="M4 5.5l1 1L7 4.5M4 11.5l1 1 2-2M4 17.5l1 1 2-2" /></svg>
+              <svg key="i1" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden="true"><path d="M9.5 6h11M9.5 12h11M9.5 18h11" /><path d="M4 5.5l1 1L7 4.5M4 11.5l1 1 2-2M4 17.5l1 1 2-2" /></svg>
             )],
             ['plan', plan.rowId ? `Plan · ${plan.rowId}` : 'Plan', (
-              <svg key="i2" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 9h18M3 14h18M9 4v16M15 4v16" /></svg>
+              <svg key="i2" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2.2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden="true"><rect x="3" y="4" width="18" height="16" rx="2" /><path d="M3 9h18M3 14h18M9 4v16M15 4v16" /></svg>
             )],
           ] as [MobileTab, string, React.ReactNode][]).map(([t, label, icon]) => (
             <button
               key={t} type="button"
               onClick={() => { setTab(t); if (t === 'plan') goto('plan'); if (t === 'wahl' && step === 'plan') goto(steps[0].id); }}
-              className={`flex min-h-[56px] items-center justify-center gap-2 px-4 py-2 text-[13px] font-bold transition-colors ${tab === t ? 'text-blue-700' : 'text-slate-500'}`}
+              className={`flex min-h-[52px] items-center justify-center gap-2 rounded-full px-4 text-sm font-black transition-all active:scale-[0.97] ${tab === t ? 'bg-white text-slate-950 shadow' : 'text-slate-400 hover:text-white'}`}
               aria-current={tab === t ? 'page' : undefined}
             >
-              <span className={`flex items-center gap-2 rounded-full px-3.5 py-1.5 ${tab === t ? 'bg-blue-100' : ''}`}>
-                {icon}
-                {label}
-              </span>
+              {icon}
+              {label}
             </button>
           ))}
         </div>
