@@ -1,19 +1,45 @@
 # Datenschutzerklärung (Privacy Policy)
 
-**Letzte Aktualisierung: 20. März 2026**
+**Letzte Aktualisierung: 18. Dezember 2026**
 
-Diese Datenschutzerklärung klärt Sie über die Art, den Umfang und Zweck der Verarbeitung von personenbezogenen Daten innerhalb unserer App "Emmy-Kurswahl-O-Mat" auf.
+Diese Datenschutzerklärung klärt über Art, Umfang und Zweck der Verarbeitung
+personenbezogener Daten in der App „Emmy-Kurswahl-O-Mat“ auf.
 
-## 1. Google Gemini API & KI-Funktionen
-Zweck dieser Anwendung ist unter anderem die intelligente Auswertung und Assistenz bei der Kurswahl über eine KI. Wir nutzen für die KI-Funktionen und den interaktiven Chat die Google Gemini API.
+## 1. Grundprinzip: Keine Datenübertragung
 
-**Wenn Sie die Chat-Funktion nutzen oder Ihre Kurswahl durch die KI überprüfen lassen, werden die von Ihnen eingegebenen Daten (Texte, gewählte Fächer, Fragen) direkt an die Server von Google (Google LLC) gesendet, um die Antwort zu generieren.** 
+Die App läuft vollständig auf deinem Gerät (progressive Web-App). **Es werden
+keine personenbezogenen Daten, Kurswahl-Daten oder Eingaben an uns oder an
+Dritte übertragen.** Es gibt kein Backend, keine Nutzerkonten, keine
+Anmeldung und keine Analyse-/Trackingdienste.
 
-Google kann diese Daten verarbeiten und speichern, entsprechend den Datenschutzbestimmungen von Google.
-- Weitere Informationen zum Datenschutz bei Google: [https://policies.google.com/privacy](https://policies.google.com/privacy)
+Insbesondere werden **keine KI-Dienste** genutzt: Die Prüfung der Kurswahl
+erfolgt lokal per Regel-Engine gegen die Emmy-Tabelle. Es geht nichts an
+Google oder einen anderen KI-Anbieter.
 
-## 2. Lokaler Speicher (Local Storage)
-Ihr persönlicher Google Gemini API-Key (sofern verwendet) sowie Ihre Kurswahl-Daten werden ausschließlich im lokalen Speicher Ihres Browsers (`localStorage`) auf Ihrem Gerät gespeichert. Diese Daten werden von uns nicht an eigene Server gesendet, sondern verbleiben bei Ihnen. Die App hat kein eigenes Backend, welches Nutzerspezifische Daten sammelt.
+## 2. Lokaler Speicher (localStorage)
 
-## 3. Kontakt
-Bei Fragen zum Datenschutz innerhalb der App kontaktieren Sie bitte den Ersteller der App.
+Deine Auswahl (Prüfungsfächer, 5. Prüfungskomponente, Zusatzkurse) wird
+ausschließlich im lokalen Speicher deines Browsers (`localStorage`, Schlüssel
+`kurswahlomat-v2`) gespeichert, damit du beim Zurückkehren weitermachen kannst.
+Diese Daten verlassen dein Gerät nicht. Über den Button „Zurücksetzen“ in der
+App kannst du die gespeicherten Daten jederzeit löschen (alternativ leere den
+Browser-Speicher für diese Seite).
+
+Es werden keine Cookies zu Trackingzwecken gesetzt.
+
+## 3. Offlinefähigkeit (Service Worker)
+
+Damit die App nach dem ersten Laden auch offline funktioniert, registriert sie
+einen Service Worker, der die App-Dateien (HTML, JavaScript, CSS, Icons) auf
+deinem Gerät zwischenspeichert. Dabei werden keine Nutzungsdaten übertragen.
+
+## 4. Externe Ressourcen
+
+Alle benötigten Ressourcen (Schriftart, Styles, Skripte) werden zusammen mit
+der App ausgeliefert bzw. lokal gebündelt. Zur Laufzeit werden keine
+Inhalte von Drittanbieter-Servern (z. B. CDN-Schriftarten) geladen.
+
+## 5. Kontakt
+
+Bei Fragen zum Datenschutz wende dich bitte an den Ersteller der App bzw. die
+Schule (Emmy-Noether-Gymnasium, Berlin).

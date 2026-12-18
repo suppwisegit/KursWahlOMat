@@ -1,47 +1,94 @@
 # Emmy-Kurswahl-O-Mat
 
-Ein intelligenter Assistent für die Oberstufen-Kurswahl am Emmy-Noether-Gymnasium Berlin. Die App hilft Schülerinnen und Schülern dabei, ihre Prüfungsfächer gemäß der "Emmy-Tabelle" und der Berliner Verordnung über die gymnasiale Oberstufe (VO-GO) korrekt zu wählen.
+Ein Kurswahlhelfer für die gymnasiale Oberstufe am Emmy-Noether-Gymnasium Berlin.
+Die App prüft die Kurswahl **deterministisch gegen die echte Emmy-Tabelle**
+(112 konkrete Wahlzeilen, Stand der Tabelle vom 04.02.2025) und erstellt daraus
+den vollständigen Übersichtsplan – **ohne KI, ohne API-Schlüssel, ohne Backend
+und ohne dass Daten das Gerät verlassen**.
 
-## Features
-- **Interaktive Kurswahl:** Einfaches Hinzufügen und Entfernen von Leistungskursen (LK) und Grundkursen (GK).
-- **KI-Unterstützung:** Ein integrierter Chat-Assistent (basiert auf Google Gemini) beantwortet spezifische Fragen zur Wahl und validiert diese nach den schulinternen Regeln.
-- **Automatische Validierung:** Prüft auf Kernfächerstellungen, Anzahl der Prüfungsfächer, Klausuren und weitere Vorgaben.
-- **Profil-Übersicht:** Klar strukturierte Liste der gewählten Kurse (mit Semesterwochenstunden).
+## Was die App kann
 
-## Tech Stack
-- Frontend: React 19, TypeScript, Tailwind CSS
-- Build Tool: Vite
-- Mobile (Optional): Capacitor (für iOS/Android Builds bereit)
-- KI Integration: `@google/genai` (Google Gemini API)
+- **Prüfungsfächer wählen:** 2 Leistungskurse (Reihenfolge egal – die Engine
+  behandelt das LK-Paar immer ungeordnet), 3. PF (schriftlich) und 4. PF
+  (mündlich). Ausgegraute Fächer sind zu deiner bisherigen Wahl nicht möglich.
+- **5. Prüfungskomponente:** PP oder BLL, Referenzfach nach der jeweiligen
+  Tabellenspalte (getrennt für PP und BLL), Bezugsfach nach dem Merkblatt
+  (mind. 2 Halbjahre, auch Prüfungsfach möglich).
+- **Harte Tabellenprüfung:** Konkrete erlaubte Fachlisten je Zeile und Slot,
+  „muss verschieden“-Constraints, rote Klammergruppen, Kernfach- und
+  Aufgabenfeld-Regeln, max. ein Fach aus Musik/Kunst/DS/Sport unter den PF.
+- **Diagnose:** Passt eine Wahl nicht, zeigt die Engine die nächstliegende
+  Zeile mit der genauen Abweichung – inklusive Tausch-Hinweis für 3./4. PF.
+- **Übersichtsplan-Generator:** Ergänzt alle Pflichtkurse der Zeile
+  (Spalten 6–13 der Emmy-Tabelle) plus bedingte Pflichten (Geschichte/PW,
+  Physik/Chemie bei Biologie als einziger NW, Sport-Theorie, künstlerisches
+  Fach, EK Studium und Beruf) und prüft 132–138 Jahreswochenstunden sowie
+  mindestens 32 Kurse. Freiwillige Zusatzkurse sind wählbar.
+- **Semantischer Assistent:** Antworten werden lokal aus der Engine erzeugt
+  („Passt meine Wahl?“, „Was wäre, wenn …?“, „Welche Zeile ist das?“,
+  „Wie viele Stunden habe ich?“). Kein Sprachmodell, keine Halluzinationen.
+- **Mobil & offline:** PWA (installierbar), funktioniert nach dem ersten Laden
+  auch offline. Die Eingaben werden nur lokal im Browser gespeichert.
 
-## Setup & Ausführen
+## Architektur
 
-1. **Repository klonen**
-   ```bash
-   git clone <repository_url>
-   cd KursWahlOMat
-   ```
+```
+src/
+  domain/
+    subjects.ts     Fach-Metadaten (AF-Zugehörigkeit, Kategorien, Synonyme)
+    emmyTable.ts    Die 112 Emmy-Zeilen als typisierte Daten (generiert, s. u.)
+    validate.ts     Zeilen-Matching (LK-Paar ungeordnet) + globale Regeln + Diagnose
+    plan.ts         Pflichtkurs-/Plan-Logik (132–138 Std., 32 Kurse, Bedingungen)
+    types.ts
+  chat/
+    chat.ts         Intent-Erkennung + Antworten aus der Engine (kein LLM)
+  components/
+    SubjectGrid.tsx Fachauswahl, nach Aufgabenfeldern gruppiert
+    PlanView.tsx    Übersichtsplan im Formular-Look + Semesterkarten
+    ChatPanel.tsx   Assistenten-Oberfläche
+  App.tsx           Schritt-für-Schritt-Auswahl (mobile-first)
+scripts/
+  extract-emmy-table.py  PDF -> emmyTable.ts (Provenienz der generierten Daten)
+```
 
-2. **Abhängigkeiten installieren**
-   ```bash
-   npm install
-   ```
+## Die Emmy-Tabelle pflegen
 
-3. **Entwicklungsserver starten**
-   ```bash
-   npm run dev
-   ```
-   Die App läuft nun unter `http://localhost:3000/`.
+`src/domain/emmyTable.ts` wird aus der offiziellen PDF
+`02b_Emmy-Tabelle_ab2023.pdf` extrahiert (Wort-Boxen + Farbinfo aus
+`pdftohtml -xml`, rote Klammern = Constraints). Bei einer neuen
+Tabellenversion:
 
-4. **Für mobile Geräte bauen** (optional)
-   ```bash
-   npm run build
-   npx cap sync
-   # Anschließend über Android Studio oder Xcode öffnen
-   ```
+```bash
+python3 scripts/extract-emmy-table.py <pfad-zur-pdf>   # schreibt src/domain/emmyTable.ts
+npm test                                                # prüft 112 Zeilen + alle Regeln
+```
 
-## Nutzung der KI
-Die App benötigt einen gültigen Google Gemini API-Key. Dieser kann direkt in der App eingegeben und im lokalen Speicher (LocalStorage) des Browsers gespeichert werden. Es werden keine API-Keys vom Entwickler auf externen Servern gespeichert, abgesehen von der direkten Kommunikation mit der Google Gemini API.
+Danach die generierte Datei gegen die PDF stichprobieren. Die Tests stellen
+u. a. sicher, dass jede Zeile mindestens eine gültige konkrete Belegung hat
+und dass LK-Tausch die Zeile nie ändert.
+
+## Entwicklung
+
+```bash
+npm install
+npm run dev        # http://localhost:3000/KursWahlOMat/
+npm test           # Engine-Tests (Vitest)
+npm run typecheck
+npm run build      # Typecheck + Production-Build (PWA) nach dist/
+npm run deploy     # GitHub Pages (gh-pages)
+```
+
+## Datenschutz
+
+Es werden **keine Daten an Server gesendet**. Auswahl und Plan liegen nur im
+`localStorage` des jeweiligen Geräts. Siehe `PrivacyPolicy.md`.
+
+## Technologie
+
+React 19 + TypeScript + Vite, Tailwind CSS (lokal gebaut, kein CDN),
+`vite-plugin-pwa`. Kein Backend, keine externen Laufzeit-Requests.
 
 ## Lizenz
-Dieses Projekt ist unter der MIT-Lizenz zertifiziert. Weitere Details in der `LICENSE` Datei.
+
+MIT (siehe `LICENSE`). Maßgeblich für die echte Kurswahl bleibt das
+Beratungsgespräch mit der Oberstufenkoordination.

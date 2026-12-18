@@ -1,20 +1,39 @@
-# Allgemeine Geschäftsbedingungen / Nutzungsbedingungen (AGB)
+# Nutzungsbedingungen (Terms of Service)
 
-**Letzte Aktualisierung: 20. März 2026**
-
-Durch die Nutzung der App "Emmy-Kurswahl-O-Mat" erklären Sie sich mit den folgenden Bedingungen einverstanden.
+**Letzte Aktualisierung: 18. Dezember 2026**
 
 ## 1. Zweck der App
-Die App "Emmy-Kurswahl-O-Mat" dient lediglich als interaktive Unterstützung bei der Fächer- und Kurswahl für das Emmy-Noether-Gymnasium Berlin. Sie soll dabei helfen, die schulinternen und berliner Vorgaben (VO-GO) im Vorfeld besser zu verstehen.
 
-## 2. Haftungsausschluss (WICHTIG)
-**Der Ersteller der App übernimmt keine Haftung für die Richtigkeit, Vollständigkeit oder Aktualität der in der App angezeigten Informationen, Validierungen oder KI-Generierten Antworten.** 
+Der Emmy-Kurswahl-O-Mat hilft Schülerinnen und Schülern des
+Emmy-Noether-Gymnasiums Berlin, ihre Kurswahl für die Qualifikationsphase
+anhand der schulischen Emmy-Tabelle zu prüfen und einen Übersichtsplan zu
+erstellen.
 
-Die Benutzung der App erfolgt auf eigene Gefahr. Eine durch die App als "gültig" oder "korrekt" bewertete Kurswahl stellt **keine rechtsverbindliche Aussage** dar und ersetzt nicht die offizielle Überprüfung und Beratung durch die Oberstufenkoordinatoren oder die Schulleitung. 
-Sollten durch fehlerhafte Anzeigen oder Bugs in der App falsche Kurse gewählt werden, kann der Ersteller **nicht** dafür haftbar gemacht oder belangt werden.
+## 2. Keine Rechtsverbindlichkeit
 
-## 3. KI-Antworten und Fehlfunktionen
-Die Antworten des in der App integrierten KI-Chatbots basieren auf generativer Künstlicher Intelligenz (Google Gemini). KI-Systeme können halluzinieren, Fehler machen und falsche Informationen ausgeben. Nutzer müssen kritische Informationen (insbesondere hinsichtlich der rechtlichen Vorgaben zur Kurswahl) eigenständig an offizieller Stelle verifizieren.
+Die App ist eine Orientierungs- und Planungshilfe. Sie erzeugt ein
+**rechnerisches Prüfungsergebnis gegenüber der in der App hinterlegten
+Emmy-Tabelle** und ersetzt **keine** Beratung durch die Oberstufenkoordination
+und keine amtlichen Vorgaben (VO-GO, AV Prüfungen, schulische Regelungen in
+ihrer jeweils aktuellen Fassung).
 
-## 4. Nutzung der Google API
-Der Nutzer ist, sofern er einen eigenen API Key für Google Gemini bereitstellt, selbst für die sichere Aufbewahrung und rechtmäßige Nutzung dieses Keys gemäß den Richtlinien von Google verantwortlich.
+Maßgeblich für die tatsächliche Kurswahl und Schullaufbahn sind allein die
+Vorgaben der Schule und das Beratungsgespräch. Prüfe die erzeugte Belegung
+immer gegen die aktuellen offiziellen Dokumente der Schule.
+
+## 3. Keine Datenerhebung
+
+Die Nutzung erfordert kein Konto und keinen API-Schlüssel. Eingaben verbleiben
+ausschließlich auf deinem Gerät (siehe `PrivacyPolicy.md`).
+
+## 4. Verfügbarkeit
+
+Die App wird ohne Gewähr für ständige Verfügbarkeit bereitgestellt. Fehler in
+der hinterlegten Tabelle oder Regelwerksänderungen der Schule können dazu
+führen, dass ein Ergebnis nicht (mehr) den aktuellen Vorgaben entspricht.
+Hinweise auf Abweichungen zur offiziellen Emmy-Tabelle nimmt der Ersteller
+gerne entgegen.
+
+## 5. Lizenz
+
+Der Quellcode steht unter der MIT-Lizenz (siehe `LICENSE`).
