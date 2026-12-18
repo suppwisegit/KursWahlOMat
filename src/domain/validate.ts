@@ -1,5 +1,5 @@
 import { EMMY_ROWS } from './emmyTable';
-import { SUBJECTS, CORE_SUBJECTS, KF_SUBJECTS } from './subjects';
+import { SUBJECTS, SUBJECT_LIST, CORE_SUBJECTS, KF_SUBJECTS } from './subjects';
 import type { SubjectId } from './subjects';
 import type {
   EmmyRow, SelectionState, ValidationResult, Violation, RowMatch, NearestRow, SlotMismatch, PkForm,
@@ -240,6 +240,11 @@ export function possibleSubjects(sel: SelectionState, slot: string): Set<Subject
     }
     return s;
   }
+  if (slot === 'pkBez') {
+    // Bezugsfach: jedes Fach außer dem Referenzfach (Planstufe stellt mind. 2 Halbjahre sicher).
+    return new Set(SUBJECT_LIST.filter((s) => s !== sel.pkRef));
+  }
+  if (slot !== 'pf3' && slot !== 'pf4') return new Set(SUBJECT_LIST);
   const key = slot as 'pf3' | 'pf4';
   const s = new Set<SubjectId>();
   for (const m of rows) m.row.allowed[key].forEach((x) => s.add(x));

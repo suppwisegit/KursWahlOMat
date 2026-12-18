@@ -1,6 +1,6 @@
 import { describe, it, expect } from 'vitest';
 import { EMMY_ROWS } from './emmyTable';
-import { validateSelection, matchingRows, globalViolations } from './validate';
+import { validateSelection, matchingRows, globalViolations, possibleSubjects } from './validate';
 import { buildPlan } from './plan';
 import { replyToMessage } from '../chat/chat';
 import { EMPTY_SELECTION, EMPTY_EXTRAS } from './types';
@@ -187,6 +187,23 @@ describe('LK-Tausch-Invarianz (alle Zeilen)', () => {
       if (!res.isValid || !res.matches.some((m) => m.rowId === r.id)) failures.push(r.id);
     }
     expect(failures).toEqual([]);
+  });
+});
+
+describe('possibleSubjects (White-Screen-Regression)', () => {
+  it('liefert für pkBez alle Fächer außer dem Referenzfach, ohne zu crashen', () => {
+    const sel: SelectionState = { lk1: 'ma', lk2: 'ph', pf3: 'en', pf4: 'geo', pkForm: 'PP', pkRef: 'sp', pkBez: '' };
+    const bez = possibleSubjects(sel, 'pkBez');
+    expect(bez.has('sp')).toBe(false);
+    expect(bez.has('de')).toBe(true);
+    expect(bez.size).toBe(17);
+  });
+
+  it('crasht für keinen Slot', () => {
+    const sel: SelectionState = { lk1: 'ma', lk2: 'ph', pf3: 'en', pf4: 'geo', pkForm: 'PP', pkRef: 'sp', pkBez: 'ph' };
+    for (const slot of ['lk1', 'lk2', 'pf3', 'pf4', 'pkRef', 'pkBez']) {
+      expect(() => possibleSubjects(sel, slot)).not.toThrow();
+    }
   });
 });
 

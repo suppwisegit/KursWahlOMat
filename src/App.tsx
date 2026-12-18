@@ -71,7 +71,10 @@ export default function App() {
 
   const goto = (s: StepId) => {
     setStep(s);
-    topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
+    // Jede neue Frage startet ganz oben (zuverlässiger als scrollIntoView
+    // unter dem sticky Header), auch wenn man weit unten war.
+    window.scrollTo({ top: 0, left: 0, behavior: 'auto' });
+    requestAnimationFrame(() => window.scrollTo({ top: 0, left: 0, behavior: 'auto' }));
   };
 
   // ---------- Blockade-Prüfung ----------
