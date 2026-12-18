@@ -2,7 +2,6 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import PlanView from './components/PlanView';
 import SubjectGrid from './components/SubjectGrid';
 import { PrimaryButton, SecondaryButton } from './components/ui';
-import { OfficialPlan } from './components/OfficialPlan';
 import { SUBJECTS, AF_SUBJECTS, subjectName } from './domain/subjects';
 import type { SubjectId, CourseId } from './domain/subjects';
 import { validateSelection, matchingRows, possibleSubjects, pfSubjects, nearestForPartial, allowedText, SLOT_LABELS } from './domain/validate';
@@ -253,6 +252,25 @@ export default function App() {
     </div>
   );
 
+
+  const handleExportPdf = async () => {
+    try {
+      const { exportFilledPlan } = await import('./export/fillUebersichtsplan');
+      const blob = await exportFilledPlan(plan, selection);
+      const url = URL.createObjectURL(blob);
+      const a = document.createElement('a');
+      a.href = url;
+      a.download = `Uebersichtsplan${plan.rowId ? '-' + plan.rowId : ''}.pdf`;
+      document.body.appendChild(a);
+      a.click();
+      a.remove();
+      window.setTimeout(() => URL.revokeObjectURL(url), 4000);
+    } catch (err) {
+      console.error('PDF-Export fehlgeschlagen:', err);
+      window.alert('Der PDF-Export hat nicht geklappt. Bitte versuche es noch einmal.');
+    }
+  };
+
   const toggleExtra = (subject: CourseId) => {
     setExtras((prev) => {
       const exists = prev.extras.some((e) => e.subject === subject);
@@ -466,7 +484,7 @@ export default function App() {
         return (
           <div>
             {header('Dein Übersichtsplan', 'Die komplette Belegung – automatisch ausgefüllt und gegen die Emmy-Tabelle geprüft.')}
-            <PlanView plan={plan} onAddSuggestion={addSuggestion} />
+            <PlanView plan={plan} onAddSuggestion={addSuggestion} onExportPdf={handleExportPdf} />
           </div>
         );
     }
@@ -566,8 +584,6 @@ export default function App() {
           ))}
         </div>
       </nav>
-
-      <OfficialPlan plan={plan} selection={selection} />
 
       {blocked && (
         <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/60 p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-labelledby="blocked-title" onClick={(e) => { if (e.target === e.currentTarget) setBlocked(null); }}>

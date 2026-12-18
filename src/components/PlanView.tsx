@@ -6,6 +6,7 @@ import { semesterCourses } from '../domain/plan';
 interface Props {
   plan: PlanResult;
   onAddSuggestion: (ex: ExtraCourse) => void;
+  onExportPdf?: () => void | Promise<void>;
 }
 
 const KIND_LABEL: Record<string, string> = {
@@ -31,7 +32,7 @@ function afGroup(id: string): string {
 const GROUP_ORDER = ['AF I', 'AF II', 'AF III', 'Weitere Fächer'];
 const SEMS: Semester[] = ['Q1', 'Q2', 'Q3', 'Q4'];
 
-export default function PlanView({ plan, onAddSuggestion }: Props) {
+export default function PlanView({ plan, onAddSuggestion, onExportPdf }: Props) {
   const groups = GROUP_ORDER.map((g) => ({
     g,
     courses: plan.courses.filter((c) => afGroup(c.id) === g),
@@ -145,14 +146,14 @@ export default function PlanView({ plan, onAddSuggestion }: Props) {
       )}
 
       <button
-        type="button" onClick={() => window.print()}
+        type="button" onClick={() => (onExportPdf ? void onExportPdf() : window.print())}
         className="no-print inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-full bg-slate-900 px-6 text-base font-bold text-white transition-transform active:scale-[0.98] sm:w-auto"
       >
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden="true"><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" /><path d="M6 14h12v7H6z" /></svg>
         Übersichtsplan drucken
       </button>
       <p className="no-print text-xs leading-relaxed text-slate-400">
-        Erzeugt das amtliche Formular (2 Seiten A4) – zum Ausdrucken, Unterschreiben und Abgeben.
+        Das Original-Formular der Senatsverwaltung, exakt mit deiner Wahl ausgefüllt. Name und Fremdsprachen trägst du danach selbst in der PDF ein.
       </p>
     </div>
   );
