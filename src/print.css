@@ -1,0 +1,230 @@
+/*
+ * Print stylesheet for the official form replica (src/components/OfficialPlan.tsx).
+ * On screen the form is hidden; when printing / saving as PDF only
+ * #official-plan is shown, the main table fits on one A4 page and the
+ * signature/remarks section follows on a second page.
+ */
+
+@page {
+  size: A4 portrait;
+  margin: 10mm;
+}
+
+/* Screen: form exists only for printing */
+.official-plan {
+  display: none;
+}
+
+@media print {
+  html,
+  body {
+    background: #fff !important;
+    height: auto !important;
+  }
+
+  /* Hide everything except the official form (visibility technique) */
+  body * {
+    visibility: hidden;
+  }
+
+  #official-plan,
+  #official-plan * {
+    visibility: visible;
+  }
+
+  #official-plan {
+    display: block;
+    position: absolute;
+    left: 0;
+    top: 0;
+    width: 100%;
+    color: #000;
+    background: #fff;
+    font-family: Arial, Helvetica, sans-serif;
+    font-size: 9.5px;
+    line-height: 1.25;
+    -webkit-print-color-adjust: exact;
+    print-color-adjust: exact;
+  }
+
+  /* ---------- Page 1: title + header fields ---------- */
+
+  .op-title {
+    margin: 0 0 6px;
+    font-size: 15px;
+    font-weight: 700;
+    letter-spacing: 0.04em;
+    text-transform: uppercase;
+  }
+
+  .op-title span {
+    font-size: 10px;
+    font-weight: 400;
+    letter-spacing: 0.02em;
+    text-transform: none;
+  }
+
+  .op-header-fields {
+    display: grid;
+    grid-template-columns: 1fr 1.6fr;
+    gap: 4px 14px;
+    margin-bottom: 6px;
+  }
+
+  .op-field {
+    display: flex;
+    align-items: baseline;
+    gap: 5px;
+  }
+
+  .op-field--full {
+    grid-column: 1 / -1;
+    flex-wrap: wrap;
+  }
+
+  .op-field-label {
+    white-space: nowrap;
+    font-weight: 700;
+  }
+
+  .op-blank {
+    flex: 1 1 auto;
+    min-width: 28px;
+    border-bottom: 0.5pt solid #000;
+    min-height: 11px;
+  }
+
+  .op-blank--short {
+    flex: 0 1 52px;
+  }
+
+  .op-fs-item {
+    display: inline-flex;
+    align-items: baseline;
+    gap: 4px;
+    margin-right: 12px;
+  }
+
+  .op-fs-item .op-blank {
+    min-width: 74px;
+  }
+
+  /* ---------- Page 1: main table (compact, one page) ---------- */
+
+  .op-table {
+    width: 100%;
+    border-collapse: collapse;
+    table-layout: fixed;
+  }
+
+  .op-table th,
+  .op-table td {
+    border: 0.5pt solid #000;
+    padding: 1px 3px;
+    font-size: 9.5px;
+    line-height: 1.2;
+    vertical-align: middle;
+  }
+
+  .op-table thead th {
+    font-weight: 700;
+    text-align: center;
+  }
+
+  .op-th-sub {
+    font-size: 7.5px;
+    font-weight: 400;
+  }
+
+  .op-th-subject {
+    text-align: left !important;
+  }
+
+  .op-group-row td {
+    font-weight: 700;
+    background: #e3e3e3;
+    padding: 2px 3px;
+  }
+
+  .op-subject-name {
+    font-weight: 400;
+    letter-spacing: 0.01em;
+  }
+
+  .op-center {
+    text-align: center;
+  }
+
+  .op-x {
+    font-weight: 700;
+  }
+
+  .op-total-row td {
+    font-weight: 700;
+  }
+
+  .op-total-label {
+    text-align: right;
+  }
+
+  .op-totals-note {
+    margin: 5px 0 0;
+    font-size: 9px;
+  }
+
+  /* ---------- Page 2: signatures & remarks ---------- */
+
+  .op-page2 {
+    break-before: page;
+    page-break-before: always;
+  }
+
+  .op-section {
+    margin-bottom: 14px;
+  }
+
+  .op-section-title {
+    margin: 0 0 4px;
+    font-size: 11px;
+    font-weight: 700;
+  }
+
+  .op-box {
+    border: 0.5pt solid #000;
+    padding: 4px 6px 2px;
+  }
+
+  .op-line {
+    border-bottom: 0.5pt solid #000;
+    min-height: 15px;
+    margin-bottom: 3px;
+  }
+
+  .op-box .op-line:last-child {
+    margin-bottom: 1px;
+  }
+
+  .op-signatures {
+    display: grid;
+    grid-template-columns: 1fr 1fr 0.7fr;
+    gap: 8px 18px;
+  }
+
+  .op-signature-box p {
+    margin: 2px 0 0;
+    font-size: 9px;
+  }
+
+  .op-signature-box .op-line {
+    min-height: 20px;
+  }
+
+  .op-checkbox-line {
+    margin: 0 0 6px;
+    font-size: 9.5px;
+  }
+
+  .op-checked-section {
+    margin-top: 20px;
+  }
+}

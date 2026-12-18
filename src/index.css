@@ -8,11 +8,31 @@ html {
   -webkit-tap-highlight-color: transparent;
 }
 
+/*
+ * Guard against horizontal page overflow on narrow phones.
+ * `clip` (where supported) prevents sideways scrolling without creating a
+ * scroll container, so `position: sticky` keeps working; `hidden` is the
+ * fallback for older browsers.
+ */
+html,
+body {
+  max-width: 100%;
+  overflow-x: hidden;
+  overflow-x: clip;
+}
+
 body {
   background-color: #f1f5f9;
   color: #0f172a;
   font-family: 'Inter Variable', Inter, system-ui, sans-serif;
   overscroll-behavior-y: none;
+}
+
+img,
+svg,
+video,
+canvas {
+  max-width: 100%;
 }
 
 /* iOS-Zoom-Schutz bei Formularelementen */
@@ -32,11 +52,22 @@ input, select, textarea {
   padding-bottom: max(0.75rem, env(safe-area-inset-bottom));
 }
 
+@page {
+  margin: 12mm;
+}
+
 @media print {
   .no-print {
     display: none !important;
   }
+  html,
   body {
+    overflow-x: visible !important;
     background: white;
+  }
+  /* Let the plan table use the full printed width instead of scrolling/clipping. */
+  table {
+    width: 100% !important;
+    min-width: 0 !important;
   }
 }

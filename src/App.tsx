@@ -1,16 +1,24 @@
-import { useEffect, useMemo, useState } from 'react';
-import SubjectGrid from './components/SubjectGrid';
+import { useEffect, useMemo, useRef, useState } from 'react';
 import PlanView from './components/PlanView';
+import { OfficialPlan } from './components/OfficialPlan';
 import ChatPanel from './components/ChatPanel';
-import { SUBJECTS, subjectName, KF_SUBJECTS, FS_SUBJECTS, NW_SUBJECTS } from './domain/subjects';
+import { SUBJECTS, AF_SUBJECTS, subjectName } from './domain/subjects';
 import type { SubjectId, CourseId } from './domain/subjects';
-import { validateSelection, possibleSubjects, pfSubjects } from './domain/validate';
+import { validateSelection, matchingRows, possibleSubjects, nearestForPartial, allowedText, SLOT_LABELS } from './domain/validate';
 import { buildPlan } from './domain/plan';
 import { EMPTY_SELECTION, EMPTY_EXTRAS } from './domain/types';
 import type { SelectionState, PlanExtras, ExtraCourse, PkForm } from './domain/types';
 
 const STORAGE_KEY = 'kurswahlomat-v2';
 type MobileTab = 'wahl' | 'plan' | 'chat';
+type SelectSlot = 'lk1' | 'lk2' | 'pf3' | 'pf4' | 'pkRef' | 'pkBez';
+type StepId = 'lk' | 'pf3' | 'pf4' | 'pkForm' | 'pkRef' | 'pkBez' | 'pflicht' | 'extras' | 'plan';
+
+const SLOT_TITLES: Record<SelectSlot, string> = {
+  lk1: '1. Leistungskurs', lk2: '2. Leistungskurs',
+  pf3: '3. Prüfungsfach', pf4: '4. Prüfungsfach',
+  pkRef: 'Referenzfach der 5. PK', pkBez: 'Bezugsfach der 5. PK',
+};
 
 function loadState(): { selection: SelectionState; extras: PlanExtras } {
   try {
@@ -26,18 +34,33 @@ function loadState(): { selection: SelectionState; extras: PlanExtras } {
   return { selection: EMPTY_SELECTION, extras: EMPTY_EXTRAS };
 }
 
-const STEP_DEFS = [
-  { id: 'schritt1', label: '1 · Prüfungsfächer' },
-  { id: 'schritt2', label: '2 · 5. Prüfungskomponente' },
-  { id: 'schritt3', label: '3 · Pflicht- & Zusatzkurse' },
-  { id: 'schritt4', label: '4 · Dein Plan' },
-];
+interface BlockedInfo {
+  slot: SelectSlot;
+  subject: SubjectId;
+  blockers: { slot: SelectSlot; label: string; value: SubjectId }[];
+  explanation: string;
+  nearestId: string | null;
+}
+
+const AF_DOT: Record<string, string> = { I: 'bg-violet-500', II: 'bg-amber-500', III: 'bg-emerald-500', 'Weitere Fächer': 'bg-rose-500' };
 
 export default function App() {
   const [initial] = useState(loadState);
   const [selection, setSelection] = useState<SelectionState>(initial.selection);
   const [extras, setExtras] = useState<PlanExtras>(initial.extras);
   const [tab, setTab] = useState<MobileTab>('wahl');
+  const [step, setStep] = useState<StepId>(() => {
+    const s = initial.selection;
+    if (!s.lk1 || !s.lk2) return 'lk';
+    if (!s.pf3) return 'pf3';
+    if (!s.pf4) return 'pf4';
+    if (!s.pkForm) return 'pkForm';
+    if (!s.pkRef) return 'pkRef';
+    if (!s.pkBez) return 'pkBez';
+    return 'pflicht';
+  });
+  const [blocked, setBlocked] = useState<BlockedInfo | null>(null);
+  const topRef = useRef<HTMLDivElement>(null);
 
   useEffect(() => {
     try { localStorage.setItem(STORAGE_KEY, JSON.stringify({ selection, extras })); } catch { /* ignorieren */ }
@@ -46,25 +69,86 @@ export default function App() {
   const validation = useMemo(() => validateSelection(selection), [selection]);
   const plan = useMemo(() => buildPlan(selection, extras), [selection, extras]);
 
-  const possibleFor = (slot: string) => {
-    const s = possibleSubjects(selection, slot);
-    return s.size ? s : undefined;
+  const goto = (s: StepId) => {
+    setStep(s);
+    topRef.current?.scrollIntoView({ behavior: 'smooth', block: 'start' });
   };
 
-  const usedElsewhere = (slot: string): Set<SubjectId> => {
-    const s = new Set<SubjectId>();
-    (['lk1', 'lk2', 'pf3', 'pf4'] as const).forEach((k) => {
-      if (k !== slot && selection[k]) s.add(selection[k] as SubjectId);
+  // ---------- Blockade-Prüfung ----------
+  const analyzeBlocked = (slot: SelectSlot, id: SubjectId): BlockedInfo | null => {
+    const hypo: SelectionState = { ...selection, [slot]: id };
+    // Schon woanders gewählt?
+    if (slot !== 'pkBez' && slot !== 'pkRef') {
+      const conflictSlot = (['lk1', 'lk2', 'pf3', 'pf4'] as SelectSlot[]).find(
+        (k) => k !== slot && selection[k] === id,
+      );
+      if (conflictSlot) {
+        return {
+          slot, subject: id,
+          blockers: [{ slot: conflictSlot, label: SLOT_TITLES[conflictSlot], value: id }],
+          explanation: `${SUBJECTS[id].name} ist bereits dein ${SLOT_TITLES[conflictSlot]}. Ein Fach darf nur einmal Prüfungsfach sein (zwei verschiedene Naturwissenschaften sind möglich, dasselbe Fach nicht zweimal).`,
+          nearestId: null,
+        };
+      }
+    }
+    if (slot === 'pkBez' && selection.pkRef === id) {
+      return {
+        slot, subject: id,
+        blockers: [{ slot: 'pkRef', label: SLOT_TITLES.pkRef, value: id }],
+        explanation: 'Bezugsfach und Referenzfach müssen verschieden sein – die 5. Prüfungskomponente ist fachübergreifend.',
+        nearestId: null,
+      };
+    }
+    if (slot === 'pkRef' && selection.pkBez === id) {
+      return {
+        slot, subject: id,
+        blockers: [{ slot: 'pkBez', label: SLOT_TITLES.pkBez, value: id }],
+        explanation: 'Referenzfach und Bezugsfach müssen verschieden sein – die 5. Prüfungskomponente ist fachübergreifend.',
+        nearestId: null,
+      };
+    }
+    // Passt zu keiner Emmy-Zeile?
+    const rows = matchingRows(hypo);
+    if (rows.length > 0) return null;
+    // Prüfe PK-Form-Regeln gesondert (PP-Referenz = Prüfungsfach)
+    const blockers: BlockedInfo['blockers'] = [];
+    (['lk1', 'lk2', 'pf3', 'pf4', 'pkRef'] as SelectSlot[]).forEach((k) => {
+      if (k === slot) return;
+      const candidate: SelectionState = { ...hypo };
+      (candidate as unknown as Record<string, unknown>)[k] = '';
+      if (matchingRows(candidate).length > 0) {
+        blockers.push({ slot: k, label: SLOT_TITLES[k], value: selection[k] as SubjectId });
+      }
     });
-    return s;
+    const nearest = nearestForPartial(hypo, 1)[0];
+    const nearText = nearest
+      ? ` Am nächsten ist Zeile ${nearest.row.id}: ${nearest.mismatches.map((m) => `${m.label} müsste aus {${allowedText(m.allowed)}} sein (gewählt: ${m.actual})`).join('; ')}.`
+      : '';
+    const blockerText = blockers.length
+      ? ` Blockierend ist aktuell: ${blockers.map((b) => `${b.label} = ${SUBJECTS[b.value].name}`).join(', ')}.`
+      : '';
+    return {
+      slot, subject: id, blockers,
+      explanation: `Mit deiner bisherigen Wahl ist ${SUBJECTS[id].name} als ${SLOT_TITLES[slot]} in keiner Emmy-Zeile erlaubt.${blockerText}${nearText}`,
+      nearestId: nearest?.row.id ?? null,
+    };
   };
 
-  const setSlot = (slot: 'lk1' | 'lk2' | 'pf3' | 'pf4' | 'pkRef' | 'pkBez', id: SubjectId) => {
+  const handleSelect = (slot: SelectSlot, id: SubjectId, nextStep?: StepId) => {
+    const blockedInfo = analyzeBlocked(slot, id);
+    if (blockedInfo) {
+      setBlocked(blockedInfo);
+      return;
+    }
+    applySelect(slot, id);
+    if (nextStep) window.setTimeout(() => goto(nextStep), 180);
+  };
+
+  const applySelect = (slot: SelectSlot, id: SubjectId) => {
     setSelection((prev) => {
       const next = { ...prev };
-      // Dasselbe Fach nicht zweimal in PF-Slots: anderen Slot leeren (außer pkBez darf PF sein)
       if (slot !== 'pkBez' && slot !== 'pkRef') {
-        (['lk1', 'lk2', 'pf3', 'pf4'] as const).forEach((k) => {
+        (['lk1', 'lk2', 'pf3', 'pf4'] as SelectSlot[]).forEach((k) => {
           if (k !== slot && next[k] === id) next[k] = '';
         });
       }
@@ -75,16 +159,109 @@ export default function App() {
     });
   };
 
-  const swap = (a: 'lk1' | 'lk2' | 'pf3' | 'pf4', b: 'lk1' | 'lk2' | 'pf3' | 'pf4') => {
-    setSelection((prev) => ({ ...prev, [a]: prev[b], [b]: prev[a] }));
+  const applyFix = (fix: { clearSlot?: SelectSlot; changeSlot?: SelectSlot; changeTo?: SubjectId }) => {
+    if (!blocked) return;
+    setSelection((prev) => {
+      const next = { ...prev };
+      if (fix.clearSlot) (next as unknown as Record<string, unknown>)[fix.clearSlot] = '';
+      if (fix.changeSlot && fix.changeTo) (next as unknown as Record<string, unknown>)[fix.changeSlot] = fix.changeTo;
+      (next as unknown as Record<string, unknown>)[blocked.slot] = blocked.subject;
+      if (blocked.slot === 'pkBez' && next.pkRef === blocked.subject) next.pkRef = '';
+      if (blocked.slot === 'pkRef' && next.pkBez === blocked.subject) next.pkBez = '';
+      return next;
+    });
+    setBlocked(null);
   };
 
   const resetAll = () => {
     if (window.confirm('Gesamte Kurswahl wirklich zurücksetzen?')) {
       setSelection(EMPTY_SELECTION);
       setExtras(EMPTY_EXTRAS);
+      setStep('lk');
       try { localStorage.removeItem(STORAGE_KEY); } catch { /* ignorieren */ }
     }
+  };
+
+  // ---------- Schritt-Definitionen ----------
+  const steps: { id: StepId; label: string; done: boolean }[] = [
+    { id: 'lk', label: 'Leistungskurse', done: Boolean(selection.lk1 && selection.lk2) },
+    { id: 'pf3', label: '3. Prüfungsfach', done: Boolean(selection.pf3) },
+    { id: 'pf4', label: '4. Prüfungsfach', done: Boolean(selection.pf4) },
+    { id: 'pkForm', label: 'Form der 5. PK', done: Boolean(selection.pkForm) },
+    { id: 'pkRef', label: 'Referenzfach', done: Boolean(selection.pkRef) },
+    { id: 'pkBez', label: 'Bezugsfach', done: Boolean(selection.pkBez) },
+    { id: 'pflicht', label: 'Pflichtkurse', done: plan.rowId !== null && plan.openRequirements.length === 0 },
+    { id: 'extras', label: 'Zusatzkurse', done: true },
+    { id: 'plan', label: 'Dein Plan', done: validation.isValid },
+  ];
+  const stepIndex = Math.max(0, steps.findIndex((s) => s.id === step));
+  const nextStep = steps[stepIndex + 1]?.id;
+  const prevStep = steps[stepIndex - 1]?.id;
+  const canContinue = (() => {
+    switch (step) {
+      case 'lk': return Boolean(selection.lk1 && selection.lk2);
+      case 'pf3': return Boolean(selection.pf3);
+      case 'pf4': return Boolean(selection.pf4);
+      case 'pkForm': return Boolean(selection.pkForm);
+      case 'pkRef': return Boolean(selection.pkRef);
+      case 'pkBez': return Boolean(selection.pkBez);
+      case 'pflicht': return plan.openRequirements.length === 0;
+      default: return true;
+    }
+  })();
+
+  const possibleFor = (slot: string) => {
+    const s = possibleSubjects(selection, slot);
+    return s.size ? s : undefined;
+  };
+
+  const SubjectQuestion = ({ slot, next }: { slot: SelectSlot; next?: StepId }) => {
+    const possible = possibleFor(slot);
+    const usedElsewhere = new Set<SubjectId>();
+    if (slot !== 'pkBez') {
+      (['lk1', 'lk2', 'pf3', 'pf4'] as SelectSlot[]).forEach((k) => {
+        if (k !== slot && selection[k]) usedElsewhere.add(selection[k] as SubjectId);
+      });
+    }
+    return (
+      <div className="space-y-4">
+        {Object.entries(AF_SUBJECTS).map(([af, subjects]) => (
+          <div key={af}>
+            <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-500">
+              <span className={`h-2 w-2 rounded-full ${AF_DOT[af]}`} />
+              {af === 'Weitere Fächer' ? 'Weitere Fächer' : `AF ${af}`}
+            </div>
+            <div className="grid grid-cols-2 gap-2 sm:grid-cols-3">
+              {subjects.map((id) => {
+                const isSel = selection[slot] === id;
+                const impossible = !isSel && possible !== undefined && !possible.has(id);
+                const used = !isSel && usedElsewhere.has(id);
+                return (
+                  <button
+                    key={id} type="button"
+                    onClick={() => handleSelect(slot, id, next)}
+                    className={[
+                      'flex min-h-[52px] items-center justify-center rounded-xl border px-2 py-2 text-center text-sm font-semibold leading-tight transition-all active:scale-[0.97]',
+                      isSel
+                        ? 'border-blue-700 bg-blue-700 text-white shadow-md shadow-blue-200'
+                        : impossible || used
+                          ? 'border-dashed border-slate-300 bg-slate-50 text-slate-400'
+                          : 'border-slate-200 bg-white text-slate-800 shadow-sm hover:border-blue-400 hover:bg-blue-50',
+                    ].join(' ')}
+                  >
+                    {SUBJECTS[id].name}
+                    {(impossible || used) && !isSel && <span aria-hidden className="ml-1 text-[10px]">⚠</span>}
+                  </button>
+                );
+              })}
+            </div>
+          </div>
+        ))}
+        <p className="text-xs leading-relaxed text-slate-500">
+          Fächer mit ⚠ passen (noch) nicht zu deiner bisherigen Wahl. Tippe sie trotzdem an – ich erkläre dir, warum, und biete eine Lösung an.
+        </p>
+      </div>
+    );
   };
 
   const toggleExtra = (subject: CourseId) => {
@@ -95,268 +272,250 @@ export default function App() {
       return { ...prev, extras: [...prev.extras, { subject, semesters: sem, start: 'Q1' }] };
     });
   };
-
   const setExtraSemesters = (subject: CourseId, semesters: 2 | 4) => {
-    setExtras((prev) => ({
-      ...prev,
-      extras: prev.extras.map((e) => (e.subject === subject ? { ...e, semesters } : e)),
-    }));
+    setExtras((prev) => ({ ...prev, extras: prev.extras.map((e) => (e.subject === subject ? { ...e, semesters } : e)) }));
   };
-
   const addSuggestion = (ex: ExtraCourse) => {
-    setExtras((prev) => {
-      if (prev.extras.some((e) => e.subject === ex.subject)) return prev;
-      return { ...prev, extras: [...prev.extras, ex] };
-    });
+    setExtras((prev) => (prev.extras.some((e) => e.subject === ex.subject) ? prev : { ...prev, extras: [...prev.extras, ex] }));
   };
-
-  const step1Done = Boolean(selection.lk1 && selection.lk2 && selection.pf3 && selection.pf4);
-  const step2Done = Boolean(selection.pkForm && selection.pkRef && selection.pkBez);
-  const step3Done = step1Done && step2Done && plan.rowId !== null && plan.openRequirements.length === 0;
-
-  const scrollTo = (id: string) => {
-    setTab('wahl');
-    requestAnimationFrame(() => document.getElementById(id)?.scrollIntoView({ behavior: 'smooth', block: 'start' }));
-  };
-
-  const pfSlot = (slot: 'lk1' | 'lk2' | 'pf3' | 'pf4', title: string, sub: string, highlight?: boolean) => (
-    <section key={slot} className={`rounded-2xl border p-4 shadow-sm ${highlight ? 'border-blue-200 bg-blue-50/60' : 'border-slate-200 bg-white'}`}>
-      <div className="mb-3 flex items-start justify-between gap-3">
-        <div>
-          <h3 className="text-base font-black text-slate-900">{title}</h3>
-          <p className="text-xs font-semibold text-slate-500">{sub}</p>
-        </div>
-        {selection[slot] && (
-          <span className="shrink-0 rounded-full bg-blue-700 px-3 py-1 text-xs font-black text-white">
-            {SUBJECTS[selection[slot] as SubjectId].name}
-          </span>
-        )}
-      </div>
-      <SubjectGrid
-        selected={selection[slot]}
-        onSelect={(id) => setSlot(slot, id)}
-        possible={possibleFor(slot)}
-        excluded={usedElsewhere(slot)}
-        compact
-      />
-    </section>
-  );
 
   const extraCandidates: CourseId[] = [
     ...(['in', 'fr', 'la', 'es', 'geo', 'phi', 'pw', 'ge', 'bi', 'ph', 'ch'] as SubjectId[]),
     'enZ', 'muZ', 'bioZ', 'geoZ',
   ];
 
+  const header = (title: string, hint: string) => (
+    <div className="mb-4">
+      <h2 className="text-xl font-black text-slate-900 sm:text-2xl">{title}</h2>
+      <p className="mt-1 text-sm leading-relaxed text-slate-600">{hint}</p>
+    </div>
+  );
+
+  const renderStep = () => {
+    switch (step) {
+      case 'lk':
+        return (
+          <div className="space-y-6">
+            {header('Welche beiden Leistungskurse?', 'Wähle zuerst deinen 1., dann deinen 2. Leistungskurs (je 5 Std./Woche, 4 Halbjahre, schriftlich). Die Reihenfolge ist egal – vertauschte LKs geben dieselbe Emmy-Zeile.')}
+            <section className="rounded-2xl border border-blue-200 bg-blue-50/60 p-4">
+              <h3 className="mb-3 text-base font-black text-slate-900">1. Leistungskurs {selection.lk1 && <span className="ml-2 rounded-full bg-blue-700 px-2.5 py-0.5 text-xs font-black text-white">{SUBJECTS[selection.lk1].name}</span>}</h3>
+              <SubjectQuestion slot="lk1" />
+            </section>
+            <section className="rounded-2xl border border-slate-200 bg-white p-4 shadow-sm">
+              <h3 className="mb-3 text-base font-black text-slate-900">2. Leistungskurs {selection.lk2 && <span className="ml-2 rounded-full bg-blue-700 px-2.5 py-0.5 text-xs font-black text-white">{SUBJECTS[selection.lk2].name}</span>}</h3>
+              <SubjectQuestion slot="lk2" next="pf3" />
+            </section>
+          </div>
+        );
+      case 'pf3':
+        return (
+          <div>
+            {header('Was wird dein 3. Prüfungsfach?', 'Ein schriftliches Prüfungsfach (3 Std./Woche, 4 Halbjahre). Es muss zusammen mit deinen Leistungskursen zu einer Emmy-Zeile passen.')}
+            <SubjectQuestion slot="pf3" next="pf4" />
+          </div>
+        );
+      case 'pf4':
+        return (
+          <div>
+            {header('Was wird dein 4. Prüfungsfach?', 'Dein mündliches Prüfungsfach (3 Std./Woche, 4 Halbjahre). 3. und 4. Prüfungsfach haben feste Rollen – vertauschte Eingaben schlägt dir die Engine als Hinweis vor.')}
+            <SubjectQuestion slot="pf4" next="pkForm" />
+          </div>
+        );
+      case 'pkForm':
+        return (
+          <div>
+            {header('Welche Form hat deine 5. Prüfungskomponente?', 'Die 5. PK ist eine eigenständige Prüfungsleistung mit Referenz- und Bezugsfach.')}
+            <div className="grid gap-3 sm:grid-cols-2">
+              {([
+                ['PP', 'Präsentationsprüfung', 'Ausarbeitung (ca. 5 Seiten), Präsentation (20 Min.) und Gespräch (10 Min.). Das Referenzfach darf kein 1.–4. Prüfungsfach sein.'],
+                ['BLL', 'Besondere Lernleistung', 'Ausarbeitung (ca. 20 Seiten) und Prüfungsgespräch (20 Min.). Das Referenzfach darf auch ein 1.–4. Prüfungsfach sein.'],
+              ] as [PkForm, string, string][]).map(([form, title, desc]) => (
+                <button
+                  key={form} type="button"
+                  onClick={() => { setSelection((p) => ({ ...p, pkForm: form })); window.setTimeout(() => goto('pkRef'), 180); }}
+                  className={`min-h-[120px] rounded-2xl border-2 p-4 text-left transition-all active:scale-[0.98] ${selection.pkForm === form ? 'border-blue-700 bg-blue-700 text-white shadow-md' : 'border-slate-200 bg-white hover:border-blue-400'}`}
+                >
+                  <span className="block text-lg font-black">{title} ({form})</span>
+                  <span className={`mt-1 block text-sm leading-relaxed ${selection.pkForm === form ? 'text-blue-100' : 'text-slate-600'}`}>{desc}</span>
+                </button>
+              ))}
+            </div>
+          </div>
+        );
+      case 'pkRef':
+        return (
+          <div>
+            {header(`Referenzfach${selection.pkForm ? ` (${selection.pkForm})` : ''}`, 'Dein Hauptfach der 5. PK. Es muss durchgehend (4 Halbjahre) belegt sein und zur Emmy-Zeile passen.')}
+            <SubjectQuestion slot="pkRef" next="pkBez" />
+          </div>
+        );
+      case 'pkBez':
+        return (
+          <div>
+            {header('Bezugsfach', 'Das zweite Fach der 5. PK: mindestens 2 Halbjahre belegt, darf auch ein Prüfungsfach sein, muss aber verschieden vom Referenzfach sein (fachübergreifend).')}
+            <SubjectQuestion slot="pkBez" next="pflicht" />
+          </div>
+        );
+      case 'pflicht':
+        return (
+          <div>
+            {header('Pflichtkurse ergänzen', 'Sportpraxis, EK Studium und Beruf und die Pflichtkurse deiner Zeile trägt die Engine automatisch ein. Hier fehlten bisher nur die Entscheidungen unten.')}
+            {plan.openRequirements.length === 0 && validation.isValid && (
+              <p className="rounded-xl bg-emerald-50 px-4 py-3 text-sm leading-relaxed text-emerald-950">
+                <b>Alles abgedeckt.</b> {plan.rowId ? `Deine Wahl gehört zu Zeile ${plan.rowId}.` : ''} Weiter geht es zu den freiwilligen Zusatzkursen oder direkt zum Plan.
+              </p>
+            )}
+            {plan.openRequirements.length === 0 && !plan.rowId && (
+              <div className="space-y-3">
+                <p className="rounded-xl bg-amber-50 px-4 py-3 text-sm leading-relaxed text-amber-950">
+                  Deine Prüfungsfächer passen aktuell zu keiner Emmy-Zeile – deshalb kann ich die Pflichtkurse deiner Zeile noch nicht bestimmen.
+                </p>
+                {validation.violations.filter((v) => v.code !== 'MISSING').map((v, i) => (
+                  <p key={i} className="rounded-xl bg-white px-4 py-3 text-sm leading-relaxed text-slate-800 ring-1 ring-slate-200">• {v.message}{v.detail ? ` ${v.detail}` : ''}</p>
+                ))}
+                <div className="flex flex-wrap gap-2">
+                  <button type="button" onClick={() => goto('lk')} className="min-h-[48px] rounded-full bg-slate-900 px-5 text-sm font-bold text-white active:scale-95">Zur 1. Frage (LKs)</button>
+                  <button type="button" onClick={() => setTab('chat')} className="min-h-[48px] rounded-full border border-slate-300 bg-white px-5 text-sm font-bold text-slate-800 active:scale-95">Assistent fragen</button>
+                </div>
+              </div>
+            )}
+            {plan.openRequirements.map((req) => (
+              <div key={req.key} className="mb-5 rounded-2xl border border-dashed border-amber-300 bg-amber-50 p-4">
+                <p className="mb-1 text-sm font-bold leading-snug text-amber-950">{req.label}</p>
+                {req.hint && <p className="mb-2 text-xs text-amber-800">{req.hint}</p>}
+                <div className="mt-3 flex flex-wrap gap-2">
+                  {req.candidates.map((c) => {
+                    const key = req.key === 'kf' ? 'kfSubject' : req.key === 'fs' ? 'fsSubject' : req.key === 'nw' ? 'nwSubject' : 'phChSubject';
+                    const active = extras[key] === c;
+                    return (
+                      <button
+                        key={c} type="button"
+                        onClick={() => setExtras((p) => ({ ...p, [key]: c }))}
+                        className={`min-h-[52px] rounded-xl border px-4 py-2 text-sm font-bold transition-all active:scale-95 ${active ? 'border-blue-700 bg-blue-700 text-white shadow' : 'border-slate-300 bg-white text-slate-800 hover:border-blue-400'}`}
+                      >
+                        {SUBJECTS[c].name}
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            ))}
+          </div>
+        );
+      case 'extras':
+        return (
+          <div>
+            {header('Freiwillige Zusatzkurse', 'Nur nötig, wenn du unter den Mindest-132 Stunden liegst (siehe Plan). Antippen fügt hinzu, erneutes Antippen entfernt. Informatik und weitere Fremdsprachen nur, wenn in Klasse 9/10 als WPU belegt.')}
+            <div className="flex flex-wrap gap-2">
+              {extraCandidates.map((c) => {
+                const active = extras.extras.some((e) => e.subject === c);
+                return (
+                  <button
+                    key={c} type="button" onClick={() => toggleExtra(c)}
+                    className={`min-h-[48px] rounded-full border px-4 py-2 text-sm font-bold transition-all active:scale-95 ${active ? 'border-blue-700 bg-blue-700 text-white shadow' : 'border-slate-200 bg-white text-slate-700 hover:border-blue-400'}`}
+                  >
+                    {active ? '✓ ' : '+ '}{subjectName(c)}
+                  </button>
+                );
+              })}
+            </div>
+            {extras.extras.length > 0 && (
+              <ul className="mt-4 space-y-2">
+                {extras.extras.map((e) => (
+                  <li key={e.subject} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2">
+                    <span className="text-sm font-bold text-slate-800">{subjectName(e.subject)}</span>
+                    <span className="flex items-center gap-1.5">
+                      {([2, 4] as const).map((n) => (
+                        <button key={n} type="button" onClick={() => setExtraSemesters(e.subject, n)} className={`min-h-[40px] rounded-full px-3 text-xs font-black ${e.semesters === n ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 ring-1 ring-slate-300'}`}>{n} Halbjahre</button>
+                      ))}
+                      <button type="button" onClick={() => toggleExtra(e.subject)} className="min-h-[40px] rounded-full px-2 text-base font-black text-red-500" aria-label={`${subjectName(e.subject)} entfernen`}>×</button>
+                    </span>
+                  </li>
+                ))}
+              </ul>
+            )}
+          </div>
+        );
+      case 'plan':
+        return (
+          <div>
+            {header('Dein Übersichtsplan', 'Die komplette Belegung – automatisch ausgefüllt und gegen die Emmy-Tabelle geprüft.')}
+            <PlanView plan={plan} onAddSuggestion={addSuggestion} />
+          </div>
+        );
+    }
+  };
+
   return (
-    <div className="min-h-screen pb-24 lg:pb-10">
+    <div className="min-h-screen pb-28 lg:pb-10">
       <header className="no-print sticky top-0 z-40 border-b border-slate-200 bg-white/95 shadow-sm backdrop-blur">
         <div className="mx-auto flex h-16 max-w-7xl items-center justify-between gap-3 px-4">
           <div className="flex min-w-0 items-center gap-3">
             <div className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-700 text-lg font-black text-white shadow">EN</div>
             <div className="min-w-0">
-              <h1 className="truncate text-base font-black leading-tight text-slate-900 sm:text-lg">Emmy-Kurswahl-O-Mat</h1>
-              <p className="truncate text-xs text-slate-500">Oberstufen-Kurswahl · Emmy-Tabelle · ohne KI</p>
+              <h1 className="truncate text-base font-black leading-tight text-slate-900">Emmy-Kurswahl-O-Mat</h1>
+              <p className="hidden truncate text-xs text-slate-500 sm:block">Oberstufen-Kurswahl · Emmy-Tabelle · ohne KI</p>
             </div>
           </div>
           <div className="flex shrink-0 items-center gap-2">
             {plan.rowId && <span className="hidden rounded-full bg-emerald-100 px-3 py-1 text-xs font-black text-emerald-800 sm:inline">Zeile {plan.rowId}</span>}
-            <button
-              type="button" onClick={resetAll}
-              className="min-h-[40px] rounded-full px-3 text-[11px] font-bold uppercase tracking-wide text-slate-400 transition-colors hover:text-red-600"
-            >
+            <button type="button" onClick={resetAll} className="min-h-[40px] whitespace-nowrap rounded-full px-2 text-[11px] font-bold uppercase tracking-wide text-slate-400 hover:text-red-600">
               Zurücksetzen
             </button>
           </div>
         </div>
-        <nav className="no-print mx-auto flex max-w-7xl gap-1 overflow-x-auto px-4 pb-2 scrollbar-hide" aria-label="Schritte">
-          {STEP_DEFS.map((s, i) => {
-            const done = [step1Done, step2Done, step3Done, validation.isValid][i];
-            return (
-              <button
-                key={s.id} type="button"
-                onClick={() => { if (i === 3) { setTab('plan'); document.getElementById('schritt4')?.scrollIntoView({ behavior: 'smooth' }); } else scrollTo(s.id); }}
-                className={`flex min-h-[36px] shrink-0 items-center gap-1.5 rounded-full px-3 py-1.5 text-[13px] font-bold transition-colors ${done ? 'bg-emerald-100 text-emerald-900' : 'bg-slate-100 text-slate-600 hover:bg-blue-100 hover:text-blue-900'}`}
-              >
-                {done && <span aria-hidden>✓</span>}{s.label}
-              </button>
-            );
-          })}
-        </nav>
+        <div className="mx-auto max-w-7xl px-4 pb-3">
+          <div className="mb-1.5 flex items-center justify-between text-[11px] font-bold uppercase tracking-wide text-slate-500">
+            <span>Schritt {stepIndex + 1} von {steps.length}: {steps[stepIndex].label}</span>
+            <span>{Math.round(((stepIndex + 1) / steps.length) * 100)}%</span>
+          </div>
+          <div className="h-2 overflow-hidden rounded-full bg-slate-200">
+            <div className="h-full rounded-full bg-blue-600 transition-all duration-300" style={{ width: `${((stepIndex + 1) / steps.length) * 100}%` }} />
+          </div>
+        </div>
       </header>
 
       <main className="mx-auto max-w-7xl px-4 py-5">
-        <div className="grid gap-6 lg:grid-cols-3">
-          <div className="space-y-6 lg:col-span-2">
-            <div className={tab === 'wahl' ? 'block space-y-6' : 'hidden space-y-6 lg:block'}>
-              <section id="schritt1" className="scroll-mt-36">
-                <div className="mb-3 flex flex-wrap items-center justify-between gap-2">
-                  <h2 className="text-xl font-black text-slate-900">1 · Deine Prüfungsfächer</h2>
-                  <div className="flex gap-2">
-                    <button type="button" onClick={() => swap('lk1', 'lk2')} className="min-h-[40px] rounded-full border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700 shadow-sm active:scale-95">LKs tauschen ⇄</button>
-                    <button type="button" onClick={() => swap('pf3', 'pf4')} className="min-h-[40px] rounded-full border border-slate-300 bg-white px-3 text-xs font-bold text-slate-700 shadow-sm active:scale-95">3./4. PF tauschen ⇄</button>
-                  </div>
-                </div>
-                <p className="mb-4 rounded-xl bg-blue-50 px-4 py-3 text-sm leading-relaxed text-blue-900">
-                  Die <b>Reihenfolge der Leistungskurse ist egal</b> – die Engine behandelt sie als Paar. Beim 3. und 4. Prüfungsfach gilt die Rolle (schriftlich / mündlich); vertauschte Eingaben schlägt dir die Engine als Hinweis vor. Ausgegraute Fächer passen nicht zu deiner bisherigen Wahl in der Emmy-Tabelle.
-                </p>
-                <div className="space-y-4">
-                  {pfSlot('lk1', '1. Leistungskurs', '5 Std./Woche · 4 Halbjahre · schriftlich', true)}
-                  {pfSlot('lk2', '2. Leistungskurs', '5 Std./Woche · 4 Halbjahre · schriftlich', true)}
-                  {pfSlot('pf3', '3. Prüfungsfach', '3 Std./Woche · 4 Halbjahre · schriftlich')}
-                  {pfSlot('pf4', '4. Prüfungsfach', '3 Std./Woche · 4 Halbjahre · mündlich')}
-                </div>
-              </section>
-
-              <section id="schritt2" className="scroll-mt-36 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-                <h2 className="text-xl font-black text-slate-900">2 · Fünfte Prüfungskomponente</h2>
-                <p className="mb-4 mt-1 text-sm leading-relaxed text-slate-600">
-                  Wähle die Prüfungsform, das <b>Referenzfach</b> (Hauptfach, durchgehend 4 Halbjahre) und ein <b>Bezugsfach</b> (mind. 2 Halbjahre, fachübergreifend).
-                </p>
-                <div className="mb-5 grid grid-cols-2 gap-3" role="radiogroup" aria-label="Form der 5. Prüfungskomponente">
-                  {(['PP', 'BLL'] as PkForm[]).map((form) => (
+        <div ref={topRef} className="grid gap-6 lg:grid-cols-3">
+          <div className="min-w-0 lg:col-span-2">
+            <div className={tab === 'wahl' || tab === 'plan' ? 'block' : 'hidden lg:block'}>
+              <div className="mx-auto w-full max-w-2xl lg:max-w-none">
+                {renderStep()}
+                {step !== 'plan' && (
+                  <div className="mt-8 flex items-center justify-between gap-3">
+                    {prevStep ? (
+                      <button type="button" onClick={() => goto(prevStep)} className="min-h-[52px] rounded-full border border-slate-300 bg-white px-5 text-sm font-bold text-slate-800 shadow-sm transition-transform active:scale-95">
+                        ← Zurück
+                      </button>
+                    ) : <span />}
                     <button
-                      key={form} type="button" role="radio" aria-checked={selection.pkForm === form}
-                      onClick={() => setSelection((p) => ({ ...p, pkForm: form }))}
-                      className={`min-h-[64px] rounded-2xl border-2 px-4 py-3 text-left transition-all active:scale-[0.98] ${selection.pkForm === form ? 'border-blue-700 bg-blue-700 text-white shadow-md shadow-blue-200' : 'border-slate-200 bg-white hover:border-blue-400'}`}
+                      type="button" disabled={!canContinue} onClick={() => nextStep && goto(nextStep)}
+                      className="min-h-[52px] flex-1 rounded-full bg-blue-700 px-6 text-base font-black text-white shadow-md shadow-blue-200 transition-all enabled:active:scale-[0.98] disabled:cursor-not-allowed disabled:bg-slate-200 disabled:text-slate-400 disabled:shadow-none sm:flex-none sm:px-8"
                     >
-                      <span className="block text-base font-black">{form === 'PP' ? 'Präsentationsprüfung' : 'Besondere Lernleistung'}</span>
-                      <span className={`mt-0.5 block text-xs leading-snug ${selection.pkForm === form ? 'text-blue-100' : 'text-slate-500'}`}>
-                        {form === 'PP' ? 'ca. 5 Seiten + Präsentation · Referenzfach darf kein PF sein' : 'ca. 20 Seiten + Gespräch · Referenzfach darf ein PF sein'}
-                      </span>
+                      Weiter →
+                    </button>
+                  </div>
+                )}
+                {step === 'plan' && (
+                  <button type="button" onClick={() => goto('extras')} className="mt-8 min-h-[52px] rounded-full border border-slate-300 bg-white px-5 text-sm font-bold text-slate-800 shadow-sm active:scale-95">
+                    ← Zurück zu Zusatzkursen
+                  </button>
+                )}
+                <nav className="no-print mt-8 flex flex-wrap gap-1.5" aria-label="Alle Fragen">
+                  {steps.map((s, i) => (
+                    <button
+                      key={s.id} type="button" onClick={() => goto(s.id)}
+                      className={`min-h-[36px] rounded-full px-3 py-1.5 text-xs font-bold transition-colors ${s.id === step ? 'bg-slate-900 text-white' : s.done ? 'bg-emerald-100 text-emerald-900' : 'bg-slate-100 text-slate-600 hover:bg-blue-100'}`}
+                    >
+                      {s.done && s.id !== step ? '✓ ' : ''}{i + 1}. {s.label}
                     </button>
                   ))}
-                </div>
-
-                <h3 className="mb-2 text-sm font-black text-slate-900">Referenzfach {selection.pkForm ? `(${selection.pkForm})` : ''}</h3>
-                <div className="mb-5">
-                  <SubjectGrid
-                    selected={selection.pkRef}
-                    onSelect={(id) => setSlot('pkRef', id)}
-                    possible={selection.pkForm ? possibleFor('pkRef') : undefined}
-                    excluded={selection.pkBez ? new Set([selection.pkBez]) : undefined}
-                    compact
-                  />
-                </div>
-
-                <h3 className="mb-1 text-sm font-black text-slate-900">Bezugsfach</h3>
-                <p className="mb-2 text-xs text-slate-500">Jedes Fach, das mindestens 2 Halbjahre belegt wird – auch ein Prüfungsfach. Muss verschieden vom Referenzfach sein.</p>
-                <SubjectGrid
-                  selected={selection.pkBez}
-                  onSelect={(id) => setSlot('pkBez', id)}
-                  excluded={selection.pkRef ? new Set([selection.pkRef]) : undefined}
-                  compact
-                />
-              </section>
-
-              <section id="schritt3" className="scroll-mt-36 rounded-2xl border border-slate-200 bg-white p-4 shadow-sm sm:p-5">
-                <h2 className="text-xl font-black text-slate-900">3 · Pflicht- &amp; Zusatzkurse</h2>
-                <p className="mb-4 mt-1 text-sm leading-relaxed text-slate-600">
-                  Die Engine ergänzt automatisch: Sportpraxis, EK Studium &amp; Beruf, Deutsch/Mathe/Fremdsprache/Naturwissenschaft nach deiner Zeile sowie die bedingten Pflichtkurse (Geschichte/PW, Physik/Chemie bei Biologie, Sport-Theorie). Hier wählst du nur die offenen Entscheidungen und freiwillige Zusatzkurse.
-                </p>
-
-                {plan.openRequirements.map((req) => (
-                  <div key={req.key} className="mb-5 rounded-xl border border-dashed border-amber-300 bg-amber-50 p-3">
-                    <p className="mb-2 text-sm font-bold leading-snug text-amber-950">{req.label}</p>
-                    {req.hint && <p className="mb-2 text-xs text-amber-800">{req.hint}</p>}
-                    <div className="flex flex-wrap gap-2">
-                      {req.candidates.map((c) => {
-                        const current = req.key === 'kf' ? extras.kfSubject : req.key === 'fs' ? extras.fsSubject : req.key === 'nw' ? extras.nwSubject : extras.phChSubject;
-                        const active = current === c;
-                        return (
-                          <button
-                            key={c} type="button"
-                            onClick={() => setExtras((p) => ({ ...p, [req.key === 'kf' ? 'kfSubject' : req.key === 'fs' ? 'fsSubject' : req.key === 'nw' ? 'nwSubject' : 'phChSubject']: c }))}
-                            className={`min-h-[48px] rounded-xl border px-4 py-2 text-sm font-bold transition-all active:scale-95 ${active ? 'border-blue-700 bg-blue-700 text-white shadow' : 'border-slate-300 bg-white text-slate-800 hover:border-blue-400'}`}
-                          >
-                            {SUBJECTS[c].name}
-                          </button>
-                        );
-                      })}
-                    </div>
-                  </div>
-                ))}
-
-                {!validation.complete && (
-                  <p className="mb-4 rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-600">
-                    Sobald deine Prüfungsfächer und die 5. PK vollständig sind und zu einer Emmy-Zeile passen, erscheinen hier die konkreten Pflichtkurse deiner Zeile.
-                  </p>
-                )}
-                {validation.complete && !plan.rowId && (
-                  <p className="mb-4 rounded-xl bg-amber-50 px-4 py-3 text-sm leading-relaxed text-amber-950">
-                    Aktuell passt die Kombination zu keiner Emmy-Zeile – deshalb kann ich die Pflichtkurse noch nicht bestimmen. Der Assistent (Tab „Hilfe“) zeigt dir die nächsten Zeilen und warum es nicht passt.
-                  </p>
-                )}
-
-                <h3 className="mb-2 mt-6 text-sm font-black text-slate-900">Freiwillige Zusatz- &amp; Wahlkurse</h3>
-                <p className="mb-3 text-xs leading-relaxed text-slate-500">
-                  Zum Erreichen der Mindest-132 Stunden. Antippen fügt hinzu, erneutes Antippen entfernt. Informatik und weitere Fremdsprachen nur, wenn in Klasse 9/10 als WPU belegt.
-                </p>
-                <div className="flex flex-wrap gap-2">
-                  {extraCandidates.map((c) => {
-                    const active = extras.extras.some((e) => e.subject === c);
-                    const isPf = ['lk1', 'lk2', 'pf3', 'pf4'].some((k) => selection[k as keyof SelectionState] === c);
-                    return (
-                      <button
-                        key={c} type="button" onClick={() => toggleExtra(c)} disabled={isPf && c in SUBJECTS}
-                        className={`min-h-[44px] rounded-full border px-3.5 py-2 text-[13px] font-bold transition-all active:scale-95 ${active ? 'border-blue-700 bg-blue-700 text-white shadow' : isPf && c in SUBJECTS ? 'cursor-not-allowed border-slate-200 bg-slate-50 text-slate-300' : 'border-slate-200 bg-white text-slate-700 hover:border-blue-400'}`}
-                      >
-                        {active ? '✓ ' : '+ '}{subjectName(c as CourseId)}
-                      </button>
-                    );
-                  })}
-                </div>
-
-                {extras.extras.length > 0 && (
-                  <ul className="mt-4 space-y-2">
-                    {extras.extras.map((e) => (
-                      <li key={e.subject} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2">
-                        <span className="text-sm font-bold text-slate-800">{subjectName(e.subject)}</span>
-                        <span className="flex items-center gap-1.5">
-                          {([2, 4] as const).map((n) => (
-                            <button
-                              key={n} type="button" onClick={() => setExtraSemesters(e.subject, n)}
-                              className={`min-h-[36px] rounded-full px-3 text-xs font-black ${e.semesters === n ? 'bg-slate-900 text-white' : 'bg-white text-slate-600 ring-1 ring-slate-300'}`}
-                            >
-                              {n} Halbjahre
-                            </button>
-                          ))}
-                          <button type="button" onClick={() => toggleExtra(e.subject)} className="min-h-[36px] rounded-full px-2 text-sm font-black text-red-500" aria-label={`${subjectName(e.subject)} entfernen`}>×</button>
-                        </span>
-                      </li>
-                    ))}
-                  </ul>
-                )}
-                <p className="mt-3 flex flex-wrap gap-x-3 text-[11px] text-slate-400">
-                  <span>Künstlerische Fächer: {KF_SUBJECTS.map((s) => SUBJECTS[s].name).join(' · ')}</span>
-                  <span>Fremdsprachen: {FS_SUBJECTS.map((s) => SUBJECTS[s].name).join(' · ')}</span>
-                  <span>Naturwissenschaften: {NW_SUBJECTS.map((s) => SUBJECTS[s].name).join(' · ')}</span>
-                  <span>Aktuell gewählt: {pfSubjects(selection).map((s) => SUBJECTS[s].name).join(', ') || '—'}</span>
-                </p>
-              </section>
-
-              {validation.complete && validation.isValid && (
-                <div className="animate-fade-in rounded-2xl border border-emerald-200 bg-emerald-50 p-4 text-sm leading-relaxed text-emerald-950">
-                  <b>Gültige Wahl – Emmy-Zeile {plan.rowId}.</b> Im Plan unten siehst du die komplette Belegung inkl. Pflichtkursen und Stundenstand.
-                </div>
-              )}
-              {validation.complete && !validation.isValid && (
-                <div className="animate-fade-in rounded-2xl border border-amber-200 bg-amber-50 p-4 text-sm leading-relaxed text-amber-950">
-                  <b>Diese Kombination passt zu keiner Emmy-Zeile.</b>{' '}
-                  {validation.violations.find((x) => x.code === 'PF_SWAP_HINT')?.message}{' '}
-                  {validation.nearest[0] ? `Am nächsten ist Zeile ${validation.nearest[0].row.id}.` : ''}
-                  {' '}<button type="button" className="font-bold text-blue-800 underline" onClick={() => setTab('chat')}>Assistent fragen →</button>
-                </div>
-              )}
+                </nav>
+              </div>
             </div>
-
-            <section id="schritt4" className={`${tab === 'plan' ? 'block' : 'hidden'} scroll-mt-36 lg:block`}>
-              <h2 className="mb-1 text-xl font-black text-slate-900">4 · Dein Übersichtsplan</h2>
-              <p className="mb-4 text-sm text-slate-600">So sieht deine komplette Belegung aus – analog zum offiziellen Formular, aber automatisch ausgefüllt und geprüft.</p>
-              <PlanView plan={plan} onAddSuggestion={addSuggestion} />
-            </section>
           </div>
 
-          <aside className={`${tab === 'chat' ? 'block' : 'hidden'} lg:sticky lg:top-32 lg:block lg:h-[calc(100vh-10rem)]`}>
+          <aside className={`${tab === 'chat' ? 'block' : 'hidden'} min-w-0 lg:sticky lg:top-32 lg:block lg:h-[calc(100vh-10rem)]`}>
             <div className="h-[calc(100dvh-13rem)] lg:h-full">
               <ChatPanel context={{ selection, extras }} />
             </div>
@@ -370,15 +529,16 @@ export default function App() {
         </div>
       </main>
 
-      <nav className="no-print fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white/97 shadow-[0_-4px_20px_rgba(15,23,42,0.08)] backdrop-blur lg:hidden" aria-label="Hauptnavigation">
+      <nav className="no-print fixed inset-x-0 bottom-0 z-40 border-t border-slate-200 bg-white shadow-[0_-4px_20px_rgba(15,23,42,0.08)] lg:hidden" aria-label="Hauptnavigation">
         <div className="safe-bottom grid grid-cols-3">
           {([
-            ['wahl', '✎', 'Wahl'],
+            ['wahl', '✎', 'Fragen'],
             ['plan', '▦', plan.rowId ? `Plan · ${plan.rowId}` : 'Plan'],
             ['chat', '💬', 'Hilfe'],
           ] as [MobileTab, string, string][]).map(([t, icon, label]) => (
             <button
-              key={t} type="button" onClick={() => setTab(t)}
+              key={t} type="button"
+              onClick={() => { setTab(t); if (t === 'plan') goto('plan'); if (t === 'wahl' && step === 'plan') goto(steps[0].id); }}
               className={`flex min-h-[56px] flex-col items-center justify-center gap-0.5 text-[11px] font-bold ${tab === t ? 'text-blue-700' : 'text-slate-500'}`}
               aria-current={tab === t ? 'page' : undefined}
             >
@@ -388,6 +548,69 @@ export default function App() {
           ))}
         </div>
       </nav>
+
+      <OfficialPlan plan={plan} selection={selection} />
+
+      {blocked && (
+        <div className="fixed inset-0 z-50 flex items-end justify-center bg-slate-950/60 p-0 sm:items-center sm:p-4" role="dialog" aria-modal="true" aria-label="Warum ist das nicht möglich?">
+          <div className="animate-pop max-h-[88dvh] w-full overflow-y-auto rounded-t-3xl bg-white p-5 shadow-2xl sm:max-w-lg sm:rounded-3xl">
+            <div className="mb-2 flex items-start justify-between gap-3">
+              <h3 className="text-lg font-black leading-tight text-slate-900">
+                {SUBJECTS[blocked.subject].name} als {SLOT_TITLES[blocked.slot]} geht so nicht
+              </h3>
+              <button type="button" onClick={() => setBlocked(null)} className="flex h-10 w-10 shrink-0 items-center justify-center rounded-full bg-slate-100 text-lg font-black text-slate-600" aria-label="Schließen">×</button>
+            </div>
+            <p className="text-sm leading-relaxed text-slate-700">{blocked.explanation}</p>
+
+            <div className="mt-4 space-y-2">
+              {blocked.blockers.map((b) => (
+                <div key={b.slot} className="space-y-1.5">
+                  <button
+                    type="button"
+                    onClick={() => applyFix({ clearSlot: b.slot })}
+                    className="min-h-[52px] w-full rounded-xl bg-blue-700 px-4 py-3 text-left text-sm font-bold text-white shadow-sm transition-transform active:scale-[0.98]"
+                  >
+                    Lösung: {b.label} ({SUBJECTS[b.value].name}) entfernen und {SUBJECTS[blocked.subject].name} übernehmen
+                  </button>
+                  {(() => {
+                    const hypo = { ...selection, [blocked.slot]: '' };
+                    (hypo as unknown as Record<string, unknown>)[blocked.slot] = blocked.subject;
+                    const alt = [...possibleSubjects(hypo, b.slot)].find((s) => s !== b.value);
+                    if (!alt) return null;
+                    return (
+                      <button
+                        type="button"
+                        onClick={() => applyFix({ changeSlot: b.slot, changeTo: alt })}
+                        className="min-h-[52px] w-full rounded-xl border border-blue-300 bg-blue-50 px-4 py-3 text-left text-sm font-bold text-blue-900 transition-transform active:scale-[0.98]"
+                      >
+                        Oder: {b.label} auf {SUBJECTS[alt].name} ändern und {SUBJECTS[blocked.subject].name} übernehmen
+                      </button>
+                    );
+                  })()}
+                </div>
+              ))}
+              {!blocked.blockers.length && (
+                <p className="rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-600">
+                  {blocked.nearestId ? `Tipp: Vergleiche deine Wahl mit Zeile ${blocked.nearestId} und passe eine der bisherigen Antworten an.` : 'Passe eine der bisherigen Antworten an.'}
+                </p>
+              )}
+            </div>
+
+            <div className="mt-4 flex gap-2">
+              <button type="button" onClick={() => setBlocked(null)} className="min-h-[52px] flex-1 rounded-full border border-slate-300 bg-white px-4 text-sm font-bold text-slate-800 active:scale-95">
+                Abbrechen
+              </button>
+              <button
+                type="button"
+                onClick={() => { applySelect(blocked.slot, blocked.subject); setBlocked(null); }}
+                className="min-h-[52px] flex-1 rounded-full bg-slate-100 px-4 text-sm font-bold text-slate-600 active:scale-95"
+              >
+                Trotzdem übernehmen
+              </button>
+            </div>
+          </div>
+        </div>
+      )}
     </div>
   );
 }

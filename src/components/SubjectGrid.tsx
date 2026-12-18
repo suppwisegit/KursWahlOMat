@@ -20,14 +20,14 @@ const AF_STYLES: Record<string, { dot: string; label: string }> = {
 
 export default function SubjectGrid({ selected, onSelect, possible, excluded, compact }: Props) {
   return (
-    <div className="space-y-3">
+    <div className="min-w-0 max-w-full space-y-3">
       {Object.entries(AF_SUBJECTS).map(([af, subjects]) => (
-        <div key={af}>
-          <div className="mb-1.5 flex items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-500">
-            <span className={`h-2 w-2 rounded-full ${AF_STYLES[af].dot}`} />
-            {AF_STYLES[af].label}
+        <div key={af} className="min-w-0">
+          <div className="mb-1.5 flex min-w-0 items-center gap-1.5 text-[11px] font-bold uppercase tracking-wide text-slate-500">
+            <span className={`h-2 w-2 shrink-0 rounded-full ${AF_STYLES[af].dot}`} />
+            <span className="min-w-0 flex-1 break-words leading-tight">{AF_STYLES[af].label}</span>
           </div>
-          <div className={`grid gap-2 ${compact ? 'grid-cols-3' : 'grid-cols-2 sm:grid-cols-3'}`}>
+          <div className={`grid min-w-0 gap-2 ${compact ? 'grid-cols-2 min-[480px]:grid-cols-3' : 'grid-cols-2 sm:grid-cols-3'}`}>
             {subjects.map((id) => {
               const isSelected = selected === id;
               const isExcluded = excluded?.has(id) && !isSelected;
@@ -41,7 +41,7 @@ export default function SubjectGrid({ selected, onSelect, possible, excluded, co
                   onClick={() => onSelect(id)}
                   title={isImpossible ? 'Passt nicht zu deiner bisherigen Wahl (Emmy-Tabelle)' : isExcluded ? 'Bereits anderswo gewählt' : SUBJECTS[id].name}
                   className={[
-                    'flex min-h-[48px] items-center justify-center rounded-xl border px-2 py-2 text-center text-[13px] font-semibold leading-tight transition-all',
+                    'flex min-h-[48px] min-w-0 max-w-full items-center justify-center break-words rounded-xl border px-1.5 py-2 text-center text-[13px] font-semibold leading-tight transition-all [overflow-wrap:anywhere] sm:px-2',
                     isSelected
                       ? 'border-blue-700 bg-blue-700 text-white shadow-md shadow-blue-200 active:scale-[0.97]'
                       : disabled

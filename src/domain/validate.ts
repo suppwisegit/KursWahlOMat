@@ -134,6 +134,11 @@ export function globalViolations(sel: SelectionState): Violation[] {
   return v;
 }
 
+/** Nächste Zeilen auch für eine noch unvollständige Auswahl (für Erklärungen im Flow). */
+export function nearestForPartial(sel: SelectionState, limit = 3): NearestRow[] {
+  return nearestRows(sel, limit);
+}
+
 function nearestRows(sel: SelectionState, limit = 3): NearestRow[] {
   const scored: NearestRow[] = [];
   for (const row of EMMY_ROWS) {
