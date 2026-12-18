@@ -54,7 +54,7 @@ body {
 body {
   /* Subtle slate-50 → white wash so white cards stand out without a flat grey page */
   background-color: #f8fafc;
-  background-image: linear-gradient(to bottom, #f8fafc, #ffffff);
+  background-color: #f8fafc;
   color: #0f172a;
   font-family: 'Inter Variable', Inter, system-ui, sans-serif;
   overscroll-behavior-y: none;
