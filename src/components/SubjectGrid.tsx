@@ -31,7 +31,7 @@ export default function SubjectGrid({ selected, onSelect, possible, excluded, co
         <section key={af} aria-label={AF_LABEL[af]}>
           <div className="mb-2 flex items-center gap-1.5">
             <span className={`h-1.5 w-1.5 rounded-full ${AF_DOT[af]}`} aria-hidden="true" />
-            <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-400">{AF_LABEL[af]}</span>
+            <span className="text-[11px] font-bold uppercase tracking-[0.12em] text-slate-500">{AF_LABEL[af]}</span>
           </div>
           <div className={`grid gap-2 ${compact ? 'grid-cols-2 min-[480px]:grid-cols-3' : 'grid-cols-2 sm:grid-cols-3'}`}>
             {subjects.map((id) => {
@@ -53,7 +53,7 @@ export default function SubjectGrid({ selected, onSelect, possible, excluded, co
                       : isExcluded
                         ? 'cursor-not-allowed border-slate-200 bg-slate-50 text-slate-300'
                         : isImpossible
-                          ? 'border-slate-200 bg-slate-50 text-slate-400 active:scale-[0.98]'
+                          ? 'border-slate-200 bg-slate-50 text-slate-500 active:scale-[0.98]'
                           : 'border-slate-200 bg-white text-slate-800 hover:border-slate-400 active:scale-[0.98]',
                   ].join(' ')}
                 >

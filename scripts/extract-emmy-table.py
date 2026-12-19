@@ -95,7 +95,7 @@ for pidx in range(len(pages_xml)):
 assert len(rows) == 112, f'Erwartet 112 Zeilen, gefunden: {len(rows)}'
 
 def parse_cell(raw):
-    s = (raw or '').replace('P hi', 'Phi').replace('(Pw/Ge/ Geo)', '(Pw/Ge/Geo)')
+    s = (raw or '').replace('P hi', 'Phi').replace('(Pw/Ge/Ge)', '(Pw/Ge/Geo)').replace('(Pw/Ge/ Geo)', '(Pw/Ge/Geo)')
     cons = [m.group(1).strip() for m in re.finditer(r'\(muss verschieden zu ([^)]+) sein\)', s)]
     s2 = re.sub(r'\(muss verschieden zu [^)]*sein\)', '', s)
     s2 = re.sub(r'\bbel\.', '', s2)

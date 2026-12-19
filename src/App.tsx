@@ -2,9 +2,9 @@ import { useEffect, useMemo, useRef, useState } from 'react';
 import PlanView from './components/PlanView';
 import SubjectGrid from './components/SubjectGrid';
 import { PrimaryButton, SecondaryButton } from './components/ui';
-import { SUBJECTS, AF_SUBJECTS, subjectName } from './domain/subjects';
+import { SUBJECTS, SUBJECT_LIST, subjectName, FS_SUBJECTS, NW_SUBJECTS, KF_SUBJECTS, AFII_SUBJECTS } from './domain/subjects';
 import type { SubjectId, CourseId } from './domain/subjects';
-import { validateSelection, matchingRows, possibleSubjects, pfSubjects, nearestForPartial, allowedText, SLOT_LABELS } from './domain/validate';
+import { validateSelection, matchingRows, possibleSubjects, pfSubjects, nearestForPartial, allowedText } from './domain/validate';
 import { EMMY_ROWS } from './domain/emmyTable';
 import { buildPlan } from './domain/plan';
 import { EMPTY_SELECTION, EMPTY_EXTRAS } from './domain/types';
@@ -21,14 +21,49 @@ const SLOT_TITLES: Record<SelectSlot, string> = {
   pkRef: 'Referenzfach der 5. PK', pkBez: 'Bezugsfach der 5. PK',
 };
 
+const VALID_SUBJECT_IDS = new Set<string>(SUBJECT_LIST);
+const VALID_COURSE_IDS = new Set<string>([
+  ...SUBJECT_LIST, 'sportTheorie', 'ekSub', 'enZ', 'muZ', 'bioZ', 'geoZ',
+]);
+
+function cleanSubject(v: unknown): SubjectId | '' {
+  return typeof v === 'string' && VALID_SUBJECT_IDS.has(v) ? (v as SubjectId) : '';
+}
+
+function cleanCategory(v: unknown, allowed: readonly SubjectId[]): SubjectId | '' {
+  const c = cleanSubject(v);
+  return c && allowed.includes(c) ? c : '';
+}
+
 function loadState(): { selection: SelectionState; extras: PlanExtras } {
+  try { localStorage.removeItem('emmy_api_key'); } catch { /* Legacy-Key der Gemini-Version aufsammeln */ }
   try {
     const raw = localStorage.getItem(STORAGE_KEY);
     if (raw) {
-      const parsed = JSON.parse(raw);
+      const parsed = JSON.parse(raw) as Record<string, unknown> | null;
+      const sel = (parsed?.selection ?? {}) as Record<string, unknown>;
+      const ext = (parsed?.extras ?? {}) as Record<string, unknown>;
+      const rawExtras = Array.isArray(ext.extras) ? ext.extras : [];
       return {
-        selection: { ...EMPTY_SELECTION, ...parsed.selection },
-        extras: { ...EMPTY_EXTRAS, ...parsed.extras },
+        selection: {
+          lk1: cleanSubject(sel.lk1), lk2: cleanSubject(sel.lk2),
+          pf3: cleanSubject(sel.pf3), pf4: cleanSubject(sel.pf4),
+          pkForm: sel.pkForm === 'PP' || sel.pkForm === 'BLL' ? sel.pkForm : null,
+          pkRef: cleanSubject(sel.pkRef), pkBez: cleanSubject(sel.pkBez),
+        },
+        extras: {
+          kfSubject: cleanCategory(ext.kfSubject, KF_SUBJECTS), fsSubject: cleanCategory(ext.fsSubject, FS_SUBJECTS),
+          nwSubject: cleanCategory(ext.nwSubject, NW_SUBJECTS), gePwSubject: cleanCategory(ext.gePwSubject, AFII_SUBJECTS),
+          phChSubject: cleanCategory(ext.phChSubject, ['ph', 'ch'] as SubjectId[]),
+          extras: rawExtras
+            .filter((e): e is Record<string, unknown> => !!e && typeof e === 'object')
+            .filter((e) => typeof e.subject === 'string' && VALID_COURSE_IDS.has(e.subject))
+            .map((e) => ({
+              subject: e.subject as CourseId,
+              semesters: e.semesters === 2 ? 2 as const : 4 as const,
+              start: e.start === 'Q3' ? 'Q3' as const : 'Q1' as const,
+            })),
+        },
       };
     }
   } catch { /* ignorieren */ }
@@ -46,6 +81,22 @@ interface BlockedInfo {
 }
 
 const AF_DOT: Record<string, string> = { I: 'bg-violet-500', II: 'bg-amber-500', III: 'bg-emerald-500', 'Weitere Fächer': 'bg-rose-500' };
+
+function SubjectQuestion({ slot, selected, possible, onSelect }: {
+  slot: SelectSlot;
+  selected: SubjectId | '';
+  possible?: Set<SubjectId>;
+  onSelect: (id: SubjectId) => void;
+}) {
+  return (
+    <div className="space-y-4" data-slot={slot}>
+      <SubjectGrid selected={selected} onSelect={onSelect} possible={possible} compact />
+      <p className="text-xs leading-relaxed text-slate-500">
+        Grau dargestellte Fächer passen (noch) nicht zu deiner bisherigen Wahl. Tippe sie trotzdem an – ich erkläre dir, warum, und biete eine Lösung an.
+      </p>
+    </div>
+  );
+}
 
 export default function App() {
   const [initial] = useState(loadState);
@@ -76,7 +127,18 @@ export default function App() {
     if (!blocked) return;
     const prev = document.activeElement as HTMLElement | null;
     dialogRef.current?.focus({ preventScroll: true });
-    const onKey = (e: KeyboardEvent) => { if (e.key === 'Escape') setBlocked(null); };
+    const onKey = (e: KeyboardEvent) => {
+      if (e.key === 'Escape') { setBlocked(null); return; }
+      if (e.key !== 'Tab' || !dialogRef.current) return;
+      const focusable = dialogRef.current.querySelectorAll<HTMLElement>(
+        'button:not([disabled]), [href], input:not([disabled]), [tabindex]:not([tabindex="-1"])',
+      );
+      if (!focusable.length) return;
+      const first = focusable[0];
+      const last = focusable[focusable.length - 1];
+      if (e.shiftKey && document.activeElement === first) { e.preventDefault(); last.focus(); }
+      else if (!e.shiftKey && document.activeElement === last) { e.preventDefault(); first.focus(); }
+    };
     document.addEventListener('keydown', onKey);
     return () => {
       document.removeEventListener('keydown', onKey);
@@ -237,7 +299,7 @@ export default function App() {
       setExtras(EMPTY_EXTRAS);
       setStep('lk1');
       setShowWelcome(true);
-      try { localStorage.removeItem(STORAGE_KEY); } catch { /* ignorieren */ }
+      try { localStorage.removeItem(STORAGE_KEY); localStorage.removeItem('kurswahlomat-welcomed'); } catch { /* ignorieren */ }
     }
   };
 
@@ -276,19 +338,6 @@ export default function App() {
     return s.size ? s : undefined;
   };
 
-  const SubjectQuestion = ({ slot, next }: { slot: SelectSlot; next?: StepId }) => (
-    <div className="space-y-4">
-      <SubjectGrid
-        selected={selection[slot]}
-        onSelect={(id) => handleSelect(slot, id, next)}
-        possible={possibleFor(slot)}
-        compact
-      />
-      <p className="text-xs leading-relaxed text-slate-500">
-        Gestrichelt markierte Fächer passen (noch) nicht zu deiner bisherigen Wahl. Tippe sie trotzdem an – ich erkläre dir, warum, und biete eine Lösung an.
-      </p>
-    </div>
-  );
 
 
   const handleExportPdf = async () => {
@@ -360,28 +409,28 @@ export default function App() {
         return (
           <div>
             {header('Was wird dein 1. Leistungskurs?', '5 Std./Woche, 4 Halbjahre, schriftlich. Die Reihenfolge der beiden Leistungskurse ist egal – vertauschte LKs geben dieselbe Emmy-Zeile.')}
-            <SubjectQuestion slot="lk1" next="lk2" />
+            <SubjectQuestion slot="lk1" selected={selection.lk1} possible={possibleFor('lk1')} onSelect={(id) => handleSelect('lk1', id, 'lk2')} />
           </div>
         );
       case 'lk2':
         return (
           <div>
             {header('Was wird dein 2. Leistungskurs?', '5 Std./Woche, 4 Halbjahre, schriftlich. Zusammen mit deinem 1. Leistungskurs muss das Paar zu einer Emmy-Zeile passen.')}
-            <SubjectQuestion slot="lk2" next="pf3" />
+            <SubjectQuestion slot="lk2" selected={selection.lk2} possible={possibleFor('lk2')} onSelect={(id) => handleSelect('lk2', id, 'pf3')} />
           </div>
         );
       case 'pf3':
         return (
           <div>
             {header('Was wird dein 3. Prüfungsfach?', 'Ein schriftliches Prüfungsfach (3 Std./Woche, 4 Halbjahre). Es muss zusammen mit deinen Leistungskursen zu einer Emmy-Zeile passen.')}
-            <SubjectQuestion slot="pf3" next="pf4" />
+            <SubjectQuestion slot="pf3" selected={selection.pf3} possible={possibleFor('pf3')} onSelect={(id) => handleSelect('pf3', id, 'pf4')} />
           </div>
         );
       case 'pf4':
         return (
           <div>
             {header('Was wird dein 4. Prüfungsfach?', 'Dein mündliches Prüfungsfach (3 Std./Woche, 4 Halbjahre). 3. und 4. Prüfungsfach haben feste Rollen – vertauschte Eingaben schlägt dir die Engine als Hinweis vor.')}
-            <SubjectQuestion slot="pf4" next="pkForm" />
+            <SubjectQuestion slot="pf4" selected={selection.pf4} possible={possibleFor('pf4')} onSelect={(id) => handleSelect('pf4', id, 'pkForm')} />
           </div>
         );
       case 'pkForm':
@@ -409,14 +458,14 @@ export default function App() {
         return (
           <div>
             {header(`Referenzfach${selection.pkForm ? ` (${selection.pkForm})` : ''}`, 'Dein Hauptfach der 5. PK. Es muss durchgehend (4 Halbjahre) belegt sein und zur Emmy-Zeile passen.')}
-            <SubjectQuestion slot="pkRef" next="pkBez" />
+            <SubjectQuestion slot="pkRef" selected={selection.pkRef} possible={possibleFor('pkRef')} onSelect={(id) => handleSelect('pkRef', id, 'pkBez')} />
           </div>
         );
       case 'pkBez':
         return (
           <div>
             {header('Bezugsfach', 'Das zweite Fach der 5. PK: mindestens 2 Halbjahre belegt, darf auch ein Prüfungsfach sein, muss aber verschieden vom Referenzfach sein (fachübergreifend).')}
-            <SubjectQuestion slot="pkBez" next="pflicht" />
+            <SubjectQuestion slot="pkBez" selected={selection.pkBez} possible={possibleFor('pkBez')} onSelect={(id) => handleSelect('pkBez', id, 'pflicht')} />
           </div>
         );
       case 'pflicht':
@@ -533,7 +582,7 @@ export default function App() {
     const features = [
       {
         title: 'Schritt für Schritt',
-        text: 'Neun kurze Fragen führen dich durch deine Kurswahl – du weißt immer, was als Nächstes kommt.',
+        text: 'Zehn kurze Fragen führen dich durch deine Kurswahl – du weißt immer, was als Nächstes kommt.',
         icon: <path d="M9.5 6h11M9.5 12h11M9.5 18h11M4 5.5l1 1L7 4.5M4 11.5l1 1 2-2M4 17.5l1 1 2-2" />,
       },
       {
@@ -584,10 +633,10 @@ export default function App() {
           >
             Los geht's →
           </button>
-          <p className="mt-4 text-xs font-medium text-slate-400">
+          <p className="mt-4 text-xs font-medium text-slate-500">
             Dauert etwa 2 Minuten · Keine Anmeldung · Alles bleibt auf deinem Gerät
           </p>
-          <p className="mx-auto mt-6 max-w-sm text-xs leading-relaxed text-slate-400">
+          <p className="mx-auto mt-6 max-w-sm text-xs leading-relaxed text-slate-500">
             Planungshilfe, kein offizielles Angebot der Schule. Grundlage ist die Emmy-Tabelle (Stand 04.02.2025). Für Fehler übernehmen wir keine Gewähr. Maßgeblich bleibt das Beratungsgespräch mit der Oberstufenkoordination.
           </p>
         </main>
@@ -605,14 +654,14 @@ export default function App() {
           </div>
           <div className="flex shrink-0 items-center gap-1">
             {plan.rowId && <span className="rounded-full bg-blue-50 px-2.5 py-1 text-xs font-black text-blue-700">Zeile {plan.rowId}</span>}
-            <button type="button" onClick={resetAll} className="flex min-h-[44px] items-center rounded-full px-2.5 text-xs font-bold text-slate-400 transition-colors hover:text-red-600">
+            <button type="button" onClick={resetAll} className="flex min-h-[44px] items-center rounded-full px-2.5 text-xs font-bold text-slate-500 transition-colors hover:text-red-600">
               Reset
             </button>
           </div>
         </div>
         <div className="mx-auto max-w-7xl px-4">
           <div className="flex items-center justify-between pb-1.5 text-[11px] font-bold">
-            <span className="text-slate-400">Schritt {stepIndex + 1} von {steps.length} · {steps[stepIndex].label}</span>
+            <span className="text-slate-500">Schritt {stepIndex + 1} von {steps.length} · {steps[stepIndex].label}</span>
             <span className={`tabular-nums ${plan.hoursOk && plan.coursesOk ? 'text-emerald-600' : 'text-amber-600'}`}>
               {plan.totalCourses}/32 Kurse · {plan.totalHours}/132 Std.
             </span>
@@ -658,7 +707,7 @@ export default function App() {
                 <nav className="no-print mt-8 flex flex-wrap gap-1.5" aria-label="Alle Fragen">
                   {steps.map((s, i) => (
                     <button
-                      key={s.id} type="button" onClick={() => goto(s.id)}
+                      key={s.id} type="button" aria-current={s.id === step ? 'step' : undefined} onClick={() => goto(s.id)}
                       className={`min-h-[44px] rounded-full px-3.5 py-2 text-xs font-bold transition-colors ${s.id === step ? 'bg-slate-900 text-white' : s.done ? 'bg-emerald-100 text-emerald-900' : 'bg-slate-100 text-slate-600 hover:bg-blue-100'}`}
                     >
                       {s.done && s.id !== step ? '✓ ' : ''}{i + 1}. {s.label}
@@ -686,7 +735,7 @@ export default function App() {
             <button
               key={t} type="button"
               onClick={() => { setTab(t); if (t === 'plan') goto('plan'); if (t === 'wahl' && step === 'plan') goto(lastQuestionStep.current); }}
-              className={`flex min-h-[56px] flex-col items-center justify-center gap-0.5 py-1 text-[12px] font-bold transition-colors ${tab === t ? 'text-blue-700' : 'text-slate-400'}`}
+              className={`flex min-h-[56px] flex-col items-center justify-center gap-0.5 py-1 text-[12px] font-bold transition-colors ${tab === t ? 'text-blue-700' : 'text-slate-500'}`}
               aria-current={tab === t ? 'page' : undefined}
             >
               {icon}
@@ -719,8 +768,7 @@ export default function App() {
                     Lösung: {b.label} ({SUBJECTS[b.value].name}) entfernen und {SUBJECTS[blocked.subject].name} übernehmen
                   </button>
                   {(() => {
-                    const hypo = { ...selection, [blocked.slot]: '' };
-                    (hypo as unknown as Record<string, unknown>)[blocked.slot] = blocked.subject;
+                    const hypo = { ...selection, [blocked.slot]: blocked.subject, [b.slot]: '' } as SelectionState;
                     const alt = [...possibleSubjects(hypo, b.slot)].find((s) => s !== b.value);
                     if (!alt) return null;
                     return (

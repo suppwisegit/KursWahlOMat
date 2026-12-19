@@ -141,8 +141,9 @@ export async function exportFilledPlan(plan: PlanResult, selection: SelectionSta
 
     // Prüfungsfach-Dropdown
     const pfLabel = pfLabelFor(sid);
-    if (e?.pf && pfLabel && !setValue(e.pf, pfLabel)) {
-      overlayAtField(e.pf, pfLabel);
+    if (pfLabel) {
+      if (e?.pf) { if (!setValue(e.pf, pfLabel)) overlayAtField(e.pf, pfLabel); }
+      else drawCentered(pfLabel, 248, cy, 8);
     }
     // 5. PK
     if (e?.pk) {
@@ -190,6 +191,11 @@ export async function exportFilledPlan(plan: PlanResult, selection: SelectionSta
   if (plan.courses.some((c) => c.id === 'sportTheorie')) {
     setDropdown('Theorie_1', 'THEORIE');
   }
+
+  // Summen in der Fusszeile
+  setText('Summe_1', String(pflichtSum));
+  setText('Summe_2', String(plan.totalHours));
+  setText('Summe_3', String(plan.totalCourses));
 
   await tick();
   // Nur geaenderte Felder neu rendern (sonst friert die UI auf Handys ein)

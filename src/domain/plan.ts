@@ -105,7 +105,8 @@ export function buildPlan(sel: SelectionState, extras: PlanExtras): PlanResult {
 
     // Fremdsprache 4 (Spalte 8): erfüllt, wenn irgendein FS-Fach 4-semestrig belegt ist
     if (p.fs === '4') {
-      const satisfied = FS_SUBJECTS.some((s) => acc.semCount(s) >= 4);
+      const satisfied = FS_SUBJECTS.some((s) => acc.semCount(s) >= 4)
+        || extras.extras.some((e) => FS_SUBJECTS.includes(e.subject as SubjectId) && e.semesters === 4);
       if (!satisfied) {
         if (extras.fsSubject) addSubj(extras.fsSubject, ALL4, 'PFLICHT', 'Pflicht: eine Fremdsprache (4 Halbjahre).');
         else open.push({ key: 'fs', label: 'Eine Fremdsprache muss 4 Halbjahre belegt werden.', candidates: FS_SUBJECTS.filter((s) => !pfSubjects.includes(s)) });
@@ -115,7 +116,8 @@ export function buildPlan(sel: SelectionState, extras: PlanExtras): PlanResult {
     // Naturwissenschaft 4 (Spalte 11)
     let nw4Subject: SubjectId | '' = '';
     if (p.nw === '4') {
-      const existing = NW_SUBJECTS.find((s) => acc.semCount(s) >= 4);
+      const existing = NW_SUBJECTS.find((s) => acc.semCount(s) >= 4)
+        ?? extras.extras.find((e) => NW_SUBJECTS.includes(e.subject as SubjectId) && e.semesters === 4)?.subject as SubjectId | undefined;
       if (existing) nw4Subject = existing;
       else if (extras.nwSubject) { addSubj(extras.nwSubject, ALL4, 'PFLICHT', 'Pflicht: eine Naturwissenschaft (4 Halbjahre).'); nw4Subject = extras.nwSubject; }
       else open.push({ key: 'nw', label: 'Eine Naturwissenschaft (Physik, Chemie oder Biologie) muss 4 Halbjahre belegt werden.', candidates: NW_SUBJECTS.filter((s) => !pfSubjects.includes(s)) });
@@ -129,7 +131,9 @@ export function buildPlan(sel: SelectionState, extras: PlanExtras): PlanResult {
       if (!kf) {
         const existing = [...KF_SUBJECTS].find((s) => acc.semCount(s) >= 2);
         const pfKf = KF_SUBJECTS.find((s) => pfSubjects.includes(s) || s === sel.pkRef);
-        kf = pfKf ?? existing ?? '';
+        const extraKf = extras.extras.find((e) => KF_SUBJECTS.includes(e.subject as SubjectId))?.subject as SubjectId | undefined;
+        const bezKf = sel.pkBez && KF_SUBJECTS.includes(sel.pkBez) ? sel.pkBez : undefined;
+        kf = pfKf ?? existing ?? extraKf ?? bezKf ?? '';
       }
       if (kf) {
         const needs4 = pfSubjects.includes(kf) || kf === sel.pkRef;
@@ -164,7 +168,11 @@ export function buildPlan(sel: SelectionState, extras: PlanExtras): PlanResult {
     // Ph/Ch (Spalte 12, bedingt): Biologie als einzige NW mit 4 Halbjahren -> Ph oder Ch 2 Halbjahre
     if (p.phCh === '(2)') {
       if (nw4Subject === 'bi') {
+        const bezOrExtra = (sel.pkBez === 'ph' || sel.pkBez === 'ch')
+          ? (sel.pkBez as SubjectId)
+          : extras.extras.find((e) => e.subject === 'ph' || e.subject === 'ch')?.subject as SubjectId | undefined;
         if (extras.phChSubject) addSubj(extras.phChSubject, FIRST2, 'PFLICHT', 'Biologie ist die einzige Naturwissenschaft mit 4 Halbjahren: zusätzlich Physik oder Chemie (2 Halbjahre).');
+        else if (bezOrExtra) { /* Bezugsfach/Extra deckt Ph/Ch bereits ab */ }
         else open.push({ key: 'phCh', label: 'Biologie ist deine einzige 4-semestrige Naturwissenschaft: Physik oder Chemie (2 Halbjahre) kommt hinzu.', candidates: ['ph', 'ch'] });
       }
     }
@@ -179,6 +187,10 @@ export function buildPlan(sel: SelectionState, extras: PlanExtras): PlanResult {
   // Zusatz-/Wahlkurse des Nutzers (Prüfungsfächer sind hier wirkungslos –
   // sie sind bereits automatisch 4-semestrig eingeplant)
   for (const ex of extras.extras) {
+    // 2-semestrige Extras fuer bereits belegte Faecher wuerden sonst still
+    // die andere Haelfte addieren (z. B. Geschichte Pflicht Q3/Q4 -> 4 Halbjahre).
+    // Nur explizite 4-Halbjahre-Verlaengerungen wirken als Erweiterung.
+    if (ex.semesters === 2 && acc.semCount(ex.subject) >= 2) continue;
     const sems = ex.semesters === 4 ? ALL4 : ex.start === 'Q3' ? LAST2 : FIRST2;
     acc.add(ex.subject, sems, 'ZUSATZ', ex.subject in PSEUDO_COURSES ? PSEUDO_COURSES[ex.subject as keyof typeof PSEUDO_COURSES].hoursPerWeek : 3, 'Von dir gewählter Zusatz-/Wahlkurs.');
   }
@@ -198,17 +210,19 @@ export function buildPlan(sel: SelectionState, extras: PlanExtras): PlanResult {
   const suggestions: ExtraCourse[] = [];
   if (deficitHours > 0) {
     const inPlan = new Set(courses.map((c) => c.id));
-    const candidates: SubjectId[] = ['in', 'fr', 'la', 'es', 'en', 'geo', 'phi', 'pw', 'ge', 'ku', 'mu', 'ds', 'bi', 'ph', 'ch'];
-    for (const s of candidates) {
-      if (suggestions.length >= 4) break;
-      if (!inPlan.has(s)) suggestions.push({ subject: s, semesters: deficitHours > 9 ? 4 : 2, start: 'Q1' });
+    const candidates: CourseId[] = ['in', 'fr', 'la', 'es', 'en', 'geo', 'phi', 'pw', 'ge', 'ku', 'mu', 'ds', 'bi', 'ph', 'ch', 'enZ', 'bioZ'];
+    let remaining = deficitHours;
+    for (const cand of candidates) {
+      if (remaining <= 0 || suggestions.length >= 6) break;
+      if (inPlan.has(cand)) continue;
+      const semesters: 2 | 4 = remaining >= 12 ? 4 : 2;
+      suggestions.push({ subject: cand, semesters, start: cand === 'bioZ' ? 'Q3' : 'Q1' });
+      remaining -= semesters * 3;
     }
-    if (!inPlan.has('enZ') && suggestions.length < 5) suggestions.push({ subject: 'enZ', semesters: 2, start: 'Q1' });
-    if (!inPlan.has('bioZ') && suggestions.length < 5) suggestions.push({ subject: 'bioZ', semesters: 2, start: 'Q3' });
   }
 
   return {
-    valid: validation.isValid && open.length === 0,
+    valid: validation.isValid && open.length === 0 && hoursOk && coursesOk,
     rowId: row?.id ?? null,
     alternativeRows: rowIds.slice(1),
     courses,

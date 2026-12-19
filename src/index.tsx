@@ -5,7 +5,13 @@ import App from './App';
 import ErrorBoundary from './components/ErrorBoundary';
 import './index.css';
 
-registerSW({ immediate: true });
+const updateSW = registerSW({ immediate: true });
+// Neue Version erkennen, sobald es sie gibt (stündlich + bei Sichtbarkeit)
+const checkForUpdate = () => { updateSW(true).catch(() => { /* offline o.ae. */ }); };
+window.setInterval(checkForUpdate, 60 * 60 * 1000);
+document.addEventListener('visibilitychange', () => {
+  if (document.visibilityState === 'visible') checkForUpdate();
+});
 
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>

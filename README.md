@@ -19,6 +19,9 @@ und ohne dass Daten das Gerät verlassen**.
   Aufgabenfeld-Regeln, max. ein Fach aus Musik/Kunst/DS/Sport unter den PF.
 - **Diagnose:** Passt eine Wahl nicht, zeigt die Engine die nächstliegende
   Zeile mit der genauen Abweichung – inklusive Tausch-Hinweis für 3./4. PF.
+- **PDF-Download:** Das amtliche Formular (Original-PDF der Senatsverwaltung)
+  wird exakt mit der eigenen Wahl ausgefüllt – Name/Fremdsprachen bleiben
+  zum Eintragen frei.
 - **Übersichtsplan-Generator:** Ergänzt alle Pflichtkurse der Zeile
   (Spalten 6–13 der Emmy-Tabelle) plus bedingte Pflichten (Geschichte/PW,
   Physik/Chemie bei Biologie als einziger NW, Sport-Theorie, künstlerisches
@@ -43,7 +46,7 @@ src/
   components/
     SubjectGrid.tsx Fachauswahl, nach Aufgabenfeldern gruppiert
     PlanView.tsx    Übersichtsplan im Formular-Look + Semesterkarten
-    ChatPanel.tsx   Assistenten-Oberfläche
+    export/            Gefülltes amtliches AcroForm-PDF (Originalvorlage)
   App.tsx           Schritt-für-Schritt-Auswahl (mobile-first)
 scripts/
   extract-emmy-table.py  PDF -> emmyTable.ts (Provenienz der generierten Daten)

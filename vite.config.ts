@@ -8,7 +8,6 @@ export default defineConfig({
     react(),
     VitePWA({
       registerType: 'autoUpdate',
-      includeAssets: ['favicon.svg', 'icon-192.png', 'icon-512.png', 'apple-touch-icon.png'],
       manifest: {
         name: 'Emmy-Kurswahl-O-Mat',
         short_name: 'KurswahlOMat',
@@ -26,13 +25,36 @@ export default defineConfig({
         ],
       },
       workbox: {
-        globPatterns: ['**/*.{js,css,html,svg,png,woff2,pdf}'],
+        globPatterns: ['**/*.{js,css,html,svg,png,woff2}'],
+        globIgnores: ['**/pdf-lib-*.js', '**/fillUebersichtsplan-*.js', 'templates/**'],
+        runtimeCaching: [
+          {
+            urlPattern: /templates\/uebersichtsplan\.pdf$/,
+            handler: 'CacheFirst',
+            options: { cacheName: 'uebersichtsplan-vorlage', expiration: { maxEntries: 1, maxAgeSeconds: 60 * 60 * 24 * 30 } },
+          },
+          {
+            urlPattern: /\/pdf-lib-[^/]+\.js$/,
+            handler: 'CacheFirst',
+            options: { cacheName: 'pdf-lib-chunk', expiration: { maxEntries: 4, maxAgeSeconds: 60 * 60 * 24 * 30 } },
+          },
+          {
+            urlPattern: /\/fillUebersichtsplan-[^/]+\.js$/,
+            handler: 'CacheFirst',
+            options: { cacheName: 'pdf-export-chunk', expiration: { maxEntries: 4, maxAgeSeconds: 60 * 60 * 24 * 30 } },
+          },
+        ],
       },
     }),
   ],
   build: {
     outDir: 'dist',
     emptyOutDir: true,
+    rollupOptions: {
+      output: {
+        manualChunks: { 'pdf-lib': ['pdf-lib'] },
+      },
+    },
   },
   server: {
     port: 3000,

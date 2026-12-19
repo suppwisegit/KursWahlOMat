@@ -151,6 +151,13 @@ function nearestRows(sel: SelectionState, limit = 3): NearestRow[] {
         actual: `${SUBJECTS[sel.lk1].name} + ${SUBJECTS[sel.lk2].name}`,
         allowed: [...new Set([...row.allowed.lk1, ...row.allowed.lk2])],
       });
+    } else if ((sel.lk1 && !sel.lk2 && !lkOkDirect && !lkOkSwapped) || (sel.lk2 && !sel.lk1 && !lkOkDirect && !lkOkSwapped)) {
+      const only = (sel.lk1 ?? sel.lk2) as SubjectId;
+      mismatches.push({
+        slot: 'lkPair', label: SLOT_LABELS.lkPair,
+        actual: SUBJECTS[only].name,
+        allowed: [...new Set([...row.allowed.lk1, ...row.allowed.lk2])],
+      });
     }
     if (sel.pf3 && !row.allowed.pf3.includes(sel.pf3)) {
       mismatches.push({ slot: 'pf3', label: SLOT_LABELS.pf3, actual: SUBJECTS[sel.pf3 as SubjectId].name, allowed: row.allowed.pf3 });
@@ -171,7 +178,7 @@ function nearestRows(sel: SelectionState, limit = 3): NearestRow[] {
   }
   return scored
     .filter((n) => n.score > 0)
-    .sort((a, b) => a.score - b.score || a.row.id.localeCompare(b.row.id, 'de', { numeric: true }))
+    .sort((a, b) => a.score - b.score || (parseInt(a.row.id, 10) - parseInt(b.row.id, 10)) || a.row.id.localeCompare(b.row.id))
     .slice(0, limit);
 }
 

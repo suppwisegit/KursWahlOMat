@@ -237,3 +237,32 @@ describe('PDF-Export (echtes Formular)', () => {
     fs.writeFileSync('/tmp/emmy/export-test.pdf', Buffer.from(await blob.arrayBuffer()));
   }, 60000);
 });
+
+describe('QA-Regressionen (Launch-Audit)', () => {
+  it('KF-Pflicht gilt als erfüllt, wenn das Kunstfach Bezugsfach ist', () => {
+    const sel: SelectionState = { lk1: 'en', lk2: 'de', pf3: 'pw', pf4: 'ma', pkForm: 'BLL', pkRef: 'en', pkBez: 'mu' };
+    const plan = buildPlan(sel, EMPTY_EXTRAS);
+    expect(plan.openRequirements.some((o) => o.key === 'kf')).toBe(false);
+  });
+
+  it('plan.valid ist falsch unter 132 Stunden', () => {
+    const sel: SelectionState = { lk1: 'en', lk2: 'de', pf3: 'pw', pf4: 'ma', pkForm: 'BLL', pkRef: 'en', pkBez: 'ma' };
+    const plan = buildPlan(sel, { ...EMPTY_EXTRAS, kfSubject: 'mu' });
+    expect(plan.totalHours).toBeLessThan(132);
+    expect(plan.valid).toBe(false);
+  });
+
+  it('Vorschläge überschießen die 138er-Grenze nicht', () => {
+    const sel: SelectionState = { lk1: 'ma', lk2: 'ph', pf3: 'en', pf4: 'geo', pkForm: 'PP', pkRef: 'sp', pkBez: 'ph' };
+    const plan = buildPlan(sel, { ...EMPTY_EXTRAS, kfSubject: 'ds' });
+    const withSugg = plan.suggestions.reduce((sum, s) => sum + s.semesters * 3, 0);
+    expect(plan.totalHours + withSugg).toBeLessThanOrEqual(138);
+  });
+
+  it('2-semestrige Extras weiten eine Pflichtbelegung nicht still auf 4 Halbjahre', () => {
+    const sel: SelectionState = { lk1: 'en', lk2: 'de', pf3: 'pw', pf4: 'ma', pkForm: 'BLL', pkRef: 'en', pkBez: 'ma' };
+    const plan = buildPlan(sel, { ...EMPTY_EXTRAS, extras: [{ subject: 'ge', semesters: 2, start: 'Q1' }] });
+    const ge = plan.courses.find((c) => c.id === 'ge');
+    expect(ge?.semesters).toEqual(['Q3', 'Q4']);
+  });
+});
