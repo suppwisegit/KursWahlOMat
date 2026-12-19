@@ -161,8 +161,12 @@ export default function PlanView({ plan, onAddSuggestion, onExportPdf }: Props) 
         type="button" disabled={exporting} onClick={handleExportClick} aria-busy={exporting}
         className="no-print inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-full bg-slate-900 px-6 text-base font-bold text-white transition-transform active:scale-[0.98] sm:w-auto"
       >
-        <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden="true"><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" /><path d="M6 14h12v7H6z" /></svg>
-        Übersichtsplan drucken
+        {exporting ? (
+          <svg viewBox="0 0 24 24" fill="none" className="h-5 w-5 animate-spin" aria-hidden="true"><circle cx="12" cy="12" r="10" stroke="currentColor" strokeWidth="3" opacity="0.25" /><path d="M22 12a10 10 0 0 0-10-10v3a7 7 0 0 1 7 7h3z" fill="currentColor" /></svg>
+        ) : (
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden="true"><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" /><path d="M6 14h12v7H6z" /></svg>
+        )}
+        {exporting ? 'PDF wird erstellt …' : onExportPdf ? 'Ausgefüllten Übersichtsplan als PDF herunterladen' : 'Übersichtsplan drucken'}
       </button>
       <p className="no-print text-xs leading-relaxed text-slate-400">
         Das Original-Formular der Senatsverwaltung, exakt mit deiner Wahl ausgefüllt. Name und Fremdsprachen trägst du danach selbst in der PDF ein.
