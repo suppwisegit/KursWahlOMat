@@ -77,6 +77,24 @@ export async function exportFilledPlan(plan: PlanResult, selection: SelectionSta
     }
   }
 
+  // Jahreszahlen der Vorlage (Eintritt Q-Phase 2025, Schuljahre 25/26 + 26/27)
+  // auf den naechsten Jahrgang aktualisieren: Eintritt 2027, Q1/Q2 = 27/28, Q3/Q4 = 28/29.
+  // whiteRect + drawText mit den gemessenen Wort-Boxen der Vorlage (Top-Origin -> PDF-Koordinaten).
+  {
+    const fixes: { box: [number, number, number, number]; text: string; size: number }[] = [
+      { box: [466.5, 36.1, 492.6, 54.3], text: '2027', size: 14 },
+      { box: [307.5, 89.1, 320.4, 104.6], text: '27', size: 10.5 },
+      { box: [323.1, 89.1, 336.0, 104.6], text: '28', size: 10.5 },
+      { box: [364.2, 89.1, 377.1, 104.6], text: '28', size: 10.5 },
+      { box: [379.8, 89.1, 392.7, 104.6], text: '29', size: 10.5 },
+    ];
+    for (const f of fixes) {
+      const [x0, y0, x1, y1] = f.box;
+      whiteRect([x0, PAGE_H - y1, x1, PAGE_H - y0]);
+      page.drawText(f.text, { x: x0 + 1, y: PAGE_H - y1 + 2, size: f.size, font: bold, color: rgb(0, 0, 0) });
+    }
+  }
+
   // Zeile (zwei Buchstabenfelder + drittes Zeichenfeld)
   const rowId = plan.rowId ?? '';
   setText('Zeile1', rowId[0] ?? '');

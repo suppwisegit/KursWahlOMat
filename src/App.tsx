@@ -504,7 +504,7 @@ export default function App() {
             {extras.extras.filter((e) => !extendIds.has(e.subject)).length > 0 && (
               <ul className="mt-4 space-y-2">
                 {extras.extras.filter((e) => !extendIds.has(e.subject)).map((e) => (
-                  <li key={e.subject} className="flex flex-wrap items-center justify-between gap-2 rounded-xl bg-slate-50 px-3 py-2">
+                  <li key={e.subject} className="flex flex-col items-start gap-2 rounded-xl bg-slate-50 px-3 py-2.5">
                     <span className="text-sm font-bold text-slate-800">{subjectName(e.subject)}{pfOrRef.has(e.subject) ? ' (schon Prüfungsfach – wird ignoriert, bitte entfernen)' : ''}</span>
                     <span className="flex items-center gap-1.5">
                       {([2, 4] as const).map((n) => (

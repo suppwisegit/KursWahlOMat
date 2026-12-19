@@ -1,3 +1,4 @@
+import { useState } from 'react';
 import { SUBJECTS, subjectName } from '../domain/subjects';
 import type { SubjectId } from '../domain/subjects';
 import type { PlanResult, ExtraCourse, Semester } from '../domain/types';
@@ -33,6 +34,13 @@ const GROUP_ORDER = ['AF I', 'AF II', 'AF III', 'Weitere Fächer'];
 const SEMS: Semester[] = ['Q1', 'Q2', 'Q3', 'Q4'];
 
 export default function PlanView({ plan, onAddSuggestion, onExportPdf }: Props) {
+  const [exporting, setExporting] = useState(false);
+  const handleExportClick = async () => {
+    if (!onExportPdf) { window.print(); return; }
+    if (exporting) return;
+    setExporting(true);
+    try { await onExportPdf(); } catch { /* Fehler wird in App gemeldet */ } finally { setExporting(false); }
+  };
   const groups = GROUP_ORDER.map((g) => ({
     g,
     courses: plan.courses.filter((c) => afGroup(c.id) === g),
@@ -146,7 +154,7 @@ export default function PlanView({ plan, onAddSuggestion, onExportPdf }: Props) 
       )}
 
       <button
-        type="button" onClick={() => (onExportPdf ? void onExportPdf() : window.print())}
+        type="button" disabled={exporting} onClick={handleExportClick} aria-busy={exporting}
         className="no-print inline-flex min-h-[52px] w-full items-center justify-center gap-2 rounded-full bg-slate-900 px-6 text-base font-bold text-white transition-transform active:scale-[0.98] sm:w-auto"
       >
         <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden="true"><path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" /><path d="M6 14h12v7H6z" /></svg>
