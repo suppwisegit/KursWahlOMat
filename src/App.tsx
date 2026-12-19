@@ -5,6 +5,7 @@ import { PrimaryButton, SecondaryButton } from './components/ui';
 import { SUBJECTS, AF_SUBJECTS, subjectName } from './domain/subjects';
 import type { SubjectId, CourseId } from './domain/subjects';
 import { validateSelection, matchingRows, possibleSubjects, pfSubjects, nearestForPartial, allowedText, SLOT_LABELS } from './domain/validate';
+import { EMMY_ROWS } from './domain/emmyTable';
 import { buildPlan } from './domain/plan';
 import { EMPTY_SELECTION, EMPTY_EXTRAS } from './domain/types';
 import type { SelectionState, PlanExtras, ExtraCourse, PkForm } from './domain/types';
@@ -40,6 +41,8 @@ interface BlockedInfo {
   blockers: { slot: SelectSlot; label: string; value: SubjectId }[];
   explanation: string;
   nearestId: string | null;
+  /** Fach kommt in diesem Slot in der Tabelle gar nicht vor -> nur kurze Erklaerung, keine Fix-Buttons */
+  simple?: boolean;
 }
 
 const AF_DOT: Record<string, string> = { I: 'bg-violet-500', II: 'bg-amber-500', III: 'bg-emerald-500', 'Weitere Fächer': 'bg-rose-500' };
@@ -134,6 +137,30 @@ export default function App() {
         explanation: 'Referenzfach und Bezugsfach müssen verschieden sein – die 5. Prüfungskomponente ist fachübergreifend.',
         nearestId: null,
       };
+    }
+    // Fach kommt in diesem Slot in keiner Zeile vor -> einfache Erklaerung genuegt
+    {
+      let neverAllowed = false;
+      if (slot === 'lk1' || slot === 'lk2') {
+        neverAllowed = !EMMY_ROWS.some((r) => r.allowed.lk1.includes(id) || r.allowed.lk2.includes(id));
+      } else if (slot === 'pf3' || slot === 'pf4') {
+        neverAllowed = !EMMY_ROWS.some((r) => r.allowed[slot].includes(id));
+      } else if (slot === 'pkRef' && selection.pkForm) {
+        neverAllowed = !EMMY_ROWS.some((r) => (selection.pkForm === 'PP' ? r.allowed.pp : r.allowed.bll).includes(id));
+      }
+      if (neverAllowed) {
+        let explanation: string;
+        if (slot === 'lk1' || slot === 'lk2') {
+          explanation = SUBJECTS[id].isFS && id !== 'en'
+            ? `${SUBJECTS[id].name} kann kein Leistungskurs sein – als Fremdsprache ist nur Englisch als LK möglich.`
+            : `${SUBJECTS[id].name} wird als Leistungskurs in der Emmy-Tabelle nicht angeboten.`;
+        } else if (slot === 'pkRef') {
+          explanation = `${SUBJECTS[id].name} ist als Referenzfach${selection.pkForm ? ` (${selection.pkForm})` : ''} in der Emmy-Tabelle nicht vorgesehen.`;
+        } else {
+          explanation = `${SUBJECTS[id].name} ist als ${SLOT_TITLES[slot]} in der Emmy-Tabelle nicht vorgesehen.`;
+        }
+        return { slot, subject: id, blockers: [], explanation, nearestId: null, simple: true };
+      }
     }
     // Passt zu keiner Emmy-Zeile?
     const rows = matchingRows(hypo);
@@ -579,6 +606,14 @@ export default function App() {
           </div>
         </div>
         <div className="mx-auto max-w-7xl px-4">
+          <div className="flex items-center justify-between pb-1.5 text-[11px] font-bold">
+            <span className="text-slate-400">Schritt {stepIndex + 1} von {steps.length} · {steps[stepIndex].label}</span>
+            <span className="tabular-nums text-slate-500">
+              {plan.totalCourses} Kurse · {plan.totalHours} Std.
+              {plan.deficitHours > 0 && <span className="ml-1.5 font-black text-amber-600">noch {plan.deficitHours} Std. fehlen</span>}
+              {plan.totalCourses < 32 && <span className="ml-1.5 font-black text-amber-600">noch {32 - plan.totalCourses} Kurse</span>}
+            </span>
+          </div>
           <div className="flex h-1 gap-1" role="progressbar" aria-valuenow={stepIndex + 1} aria-valuemin={1} aria-valuemax={steps.length} aria-label={`Schritt ${stepIndex + 1} von ${steps.length}`}>
             {steps.map((st) => (
               <span key={st.id} className={`flex-1 rounded-full transition-colors ${st.done ? 'bg-emerald-500' : st.id === step ? 'bg-blue-600' : 'bg-slate-200'}`} />
@@ -697,7 +732,7 @@ export default function App() {
                   })()}
                 </div>
               ))}
-              {!blocked.blockers.length && (
+              {!blocked.blockers.length && !blocked.simple && (
                 <p className="rounded-xl bg-slate-50 px-4 py-3 text-sm text-slate-600">
                   {blocked.nearestId ? `Tipp: Vergleiche deine Wahl mit Zeile ${blocked.nearestId} und passe eine der bisherigen Antworten an.` : 'Passe eine der bisherigen Antworten an.'}
                 </p>
@@ -708,13 +743,15 @@ export default function App() {
               <button type="button" onClick={() => setBlocked(null)} className="min-h-[52px] flex-1 rounded-full border border-slate-300 bg-white px-4 text-sm font-bold text-slate-800 active:scale-95">
                 Abbrechen
               </button>
-              <button
-                type="button"
-                onClick={() => { applySelect(blocked.slot, blocked.subject); setBlocked(null); }}
-                className="min-h-[52px] flex-1 rounded-full bg-slate-100 px-4 text-sm font-bold text-slate-600 active:scale-95"
-              >
-                Trotzdem übernehmen
-              </button>
+              {!blocked.simple && (
+                <button
+                  type="button"
+                  onClick={() => { applySelect(blocked.slot, blocked.subject); setBlocked(null); }}
+                  className="min-h-[52px] flex-1 rounded-full bg-slate-100 px-4 text-sm font-bold text-slate-600 active:scale-95"
+                >
+                  Trotzdem übernehmen
+                </button>
+              )}
             </div>
           </div>
         </div>
