@@ -22,17 +22,19 @@ export async function exportFilledPlan(plan: PlanResult, selection: SelectionSta
 
   const fields = new Map<string, unknown>(form.getFields().map((f) => [f.getName(), f] as const));
 
+  const modified = new Set<string>();
   const setDropdown = (name: string, want: string): boolean => {
     const f = fields.get(name);
     if (!f || !(f instanceof PDFDropdown)) return false;
     const opt = f.getOptions().find((o) => String(o).trim() === want);
     if (opt === undefined) return false;
     f.select(opt);
+    modified.add(name);
     return true;
   };
   const setText = (name: string, value: string) => {
     const f = fields.get(name);
-    if (f instanceof PDFTextField) f.setText(value);
+    if (f instanceof PDFTextField) { f.setText(value); modified.add(name); }
     else if (f instanceof PDFDropdown) setDropdown(name, value);
   };
   /** Setzt einen Wert in Dropdown oder Textfeld; gibt false zurück, wenn die Option fehlt (Overlay-Fallback). */
@@ -44,13 +46,27 @@ export async function exportFilledPlan(plan: PlanResult, selection: SelectionSta
     return false;
   };
 
-  // Alle Felder leeren (Beispielwerte der Vorlage entfernen)
+  // Pausen zwischen den Arbeitsphasen, damit der Lade-Spinner auf schwachen
+  // Geraeten weiter animiert statt einzufrieren.
+  const tick = () => new Promise<void>((r) => setTimeout(r, 0));
+  await tick();
+
+  // Alle Felder leeren (Beispielwerte der Vorlage entfernen);
+  // nur Felder mit Beispielwerten muessen spaeter neu gerendert werden.
   for (const f of form.getFields()) {
     try {
-      if (f instanceof PDFDropdown) f.select(' ');
-      else if (f instanceof PDFTextField) f.setText('');
+      if (f instanceof PDFDropdown) {
+        const prev = f.getSelected();
+        f.select(' ');
+        if (prev && String(prev).trim()) modified.add(f.getName());
+      } else if (f instanceof PDFTextField) {
+        const prev = f.getText();
+        f.setText('');
+        if (prev && prev.trim()) modified.add(f.getName());
+      }
     } catch { /* ignorieren */ }
   }
+  await tick();
 
   const whiteRect = (rect: [number, number, number, number]) =>
     page.drawRectangle({ x: rect[0], y: rect[1], width: rect[2] - rect[0], height: rect[3] - rect[1], color: rgb(1, 1, 1) });
@@ -82,16 +98,16 @@ export async function exportFilledPlan(plan: PlanResult, selection: SelectionSta
   // whiteRect + drawText mit den gemessenen Wort-Boxen der Vorlage (Top-Origin -> PDF-Koordinaten).
   {
     const fixes: { box: [number, number, number, number]; text: string; size: number }[] = [
-      { box: [466.5, 36.1, 492.6, 54.3], text: '2027', size: 14 },
-      { box: [307.5, 89.1, 320.4, 104.6], text: '27', size: 10.5 },
-      { box: [323.1, 89.1, 336.0, 104.6], text: '28', size: 10.5 },
-      { box: [364.2, 89.1, 377.1, 104.6], text: '28', size: 10.5 },
-      { box: [379.8, 89.1, 392.7, 104.6], text: '29', size: 10.5 },
+      { box: [466.5, 36.1, 492.6, 54.3], text: '2027', size: 11.5 },
+      { box: [307.5, 89.1, 320.4, 104.6], text: '27', size: 8.5 },
+      { box: [323.1, 89.1, 336.0, 104.6], text: '28', size: 8.5 },
+      { box: [364.2, 89.1, 377.1, 104.6], text: '28', size: 8.5 },
+      { box: [379.8, 89.1, 392.7, 104.6], text: '29', size: 8.5 },
     ];
     for (const f of fixes) {
       const [x0, y0, x1, y1] = f.box;
       whiteRect([x0, PAGE_H - y1, x1, PAGE_H - y0]);
-      page.drawText(f.text, { x: x0 + 1, y: PAGE_H - y1 + 2, size: f.size, font: bold, color: rgb(0, 0, 0) });
+      page.drawText(f.text, { x: x0 + 1, y: PAGE_H - y1 + 2.5, size: f.size, font: bold, color: rgb(0, 0, 0) });
     }
   }
 
@@ -169,7 +185,17 @@ export async function exportFilledPlan(plan: PlanResult, selection: SelectionSta
     setDropdown('Theorie_1', 'THEORIE');
   }
 
-  form.updateFieldAppearances(font);
+  await tick();
+  // Nur geaenderte Felder neu rendern (sonst friert die UI auf Handys ein)
+  {
+    let i = 0;
+    for (const name of modified) {
+      const f = fields.get(name) as unknown as { updateAppearances?: (font: unknown) => void } | undefined;
+      try { f?.updateAppearances?.(font); } catch { /* ignorieren */ }
+      if (++i % 25 === 0) await tick();
+    }
+  }
+  await tick();
   const out = await doc.save();
   const copy = new Uint8Array(out.length);
   copy.set(out);

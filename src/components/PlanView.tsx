@@ -39,7 +39,11 @@ export default function PlanView({ plan, onAddSuggestion, onExportPdf }: Props) 
     if (!onExportPdf) { window.print(); return; }
     if (exporting) return;
     setExporting(true);
-    try { await onExportPdf(); } catch { /* Fehler wird in App gemeldet */ } finally { setExporting(false); }
+    try {
+      // Spinner erst malen lassen, bevor die rechenintensive PDF-Erstellung startet
+      await new Promise<void>((r) => requestAnimationFrame(() => requestAnimationFrame(() => r())));
+      await onExportPdf();
+    } catch { /* Fehler wird in App gemeldet */ } finally { setExporting(false); }
   };
   const groups = GROUP_ORDER.map((g) => ({
     g,
