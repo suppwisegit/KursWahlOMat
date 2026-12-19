@@ -13,7 +13,7 @@ import type { SelectionState, PlanExtras, ExtraCourse, PkForm } from './domain/t
 const STORAGE_KEY = 'kurswahlomat-v2';
 type MobileTab = 'wahl' | 'plan';
 type SelectSlot = 'lk1' | 'lk2' | 'pf3' | 'pf4' | 'pkRef' | 'pkBez';
-type StepId = 'lk' | 'pf3' | 'pf4' | 'pkForm' | 'pkRef' | 'pkBez' | 'pflicht' | 'extras' | 'plan';
+type StepId = 'lk1' | 'lk2' | 'pf3' | 'pf4' | 'pkForm' | 'pkRef' | 'pkBez' | 'pflicht' | 'extras' | 'plan';
 
 const SLOT_TITLES: Record<SelectSlot, string> = {
   lk1: '1. Leistungskurs', lk2: '2. Leistungskurs',
@@ -54,7 +54,8 @@ export default function App() {
   const [tab, setTab] = useState<MobileTab>('wahl');
   const [step, setStep] = useState<StepId>(() => {
     const s = initial.selection;
-    if (!s.lk1 || !s.lk2) return 'lk';
+    if (!s.lk1) return 'lk1';
+    if (!s.lk2) return 'lk2';
     if (!s.pf3) return 'pf3';
     if (!s.pf4) return 'pf4';
     if (!s.pkForm) return 'pkForm';
@@ -97,7 +98,9 @@ export default function App() {
   const validation = useMemo(() => validateSelection(selection), [selection]);
   const plan = useMemo(() => buildPlan(selection, extras), [selection, extras]);
 
+  const lastQuestionStep = useRef<StepId>('lk1');
   const goto = (s: StepId) => {
+    if (s !== 'plan') lastQuestionStep.current = s;
     setStep(s);
     // Jede neue Frage startet ganz oben (zuverlässiger als scrollIntoView
     // unter dem sticky Header), auch wenn man weit unten war.
@@ -232,7 +235,7 @@ export default function App() {
     if (window.confirm('Gesamte Kurswahl wirklich zurücksetzen?')) {
       setSelection(EMPTY_SELECTION);
       setExtras(EMPTY_EXTRAS);
-      setStep('lk');
+      setStep('lk1');
       setShowWelcome(true);
       try { localStorage.removeItem(STORAGE_KEY); } catch { /* ignorieren */ }
     }
@@ -240,7 +243,8 @@ export default function App() {
 
   // ---------- Schritt-Definitionen ----------
   const steps: { id: StepId; label: string; done: boolean }[] = [
-    { id: 'lk', label: 'Leistungskurse', done: Boolean(selection.lk1 && selection.lk2) },
+    { id: 'lk1', label: '1. Leistungskurs', done: Boolean(selection.lk1) },
+    { id: 'lk2', label: '2. Leistungskurs', done: Boolean(selection.lk2) },
     { id: 'pf3', label: '3. Prüfungsfach', done: Boolean(selection.pf3) },
     { id: 'pf4', label: '4. Prüfungsfach', done: Boolean(selection.pf4) },
     { id: 'pkForm', label: 'Form der 5. PK', done: Boolean(selection.pkForm) },
@@ -255,7 +259,8 @@ export default function App() {
   const prevStep = steps[stepIndex - 1]?.id;
   const canContinue = (() => {
     switch (step) {
-      case 'lk': return Boolean(selection.lk1 && selection.lk2);
+      case 'lk1': return Boolean(selection.lk1);
+      case 'lk2': return Boolean(selection.lk2);
       case 'pf3': return Boolean(selection.pf3);
       case 'pf4': return Boolean(selection.pf4);
       case 'pkForm': return Boolean(selection.pkForm);
@@ -351,18 +356,18 @@ export default function App() {
 
   const renderStep = () => {
     switch (step) {
-      case 'lk':
+      case 'lk1':
         return (
-          <div className="space-y-6">
-            {header('Welche beiden Leistungskurse?', 'Wähle zuerst deinen 1., dann deinen 2. Leistungskurs (je 5 Std./Woche, 4 Halbjahre, schriftlich). Die Reihenfolge ist egal – vertauschte LKs geben dieselbe Emmy-Zeile.')}
-            <section className="rounded-3xl border border-slate-200 bg-white p-4">
-              <h3 className="mb-3 text-base font-black text-slate-900">1. Leistungskurs {selection.lk1 && <span className="ml-2 rounded-full bg-blue-700 px-2.5 py-0.5 text-xs font-black text-white">{SUBJECTS[selection.lk1].name}</span>}</h3>
-              <SubjectQuestion slot="lk1" />
-            </section>
-            <section className="rounded-3xl border border-slate-200 bg-white p-4">
-              <h3 className="mb-3 text-base font-black text-slate-900">2. Leistungskurs {selection.lk2 && <span className="ml-2 rounded-full bg-blue-700 px-2.5 py-0.5 text-xs font-black text-white">{SUBJECTS[selection.lk2].name}</span>}</h3>
-              <SubjectQuestion slot="lk2" next="pf3" />
-            </section>
+          <div>
+            {header('Was wird dein 1. Leistungskurs?', '5 Std./Woche, 4 Halbjahre, schriftlich. Die Reihenfolge der beiden Leistungskurse ist egal – vertauschte LKs geben dieselbe Emmy-Zeile.')}
+            <SubjectQuestion slot="lk1" next="lk2" />
+          </div>
+        );
+      case 'lk2':
+        return (
+          <div>
+            {header('Was wird dein 2. Leistungskurs?', '5 Std./Woche, 4 Halbjahre, schriftlich. Zusammen mit deinem 1. Leistungskurs muss das Paar zu einer Emmy-Zeile passen.')}
+            <SubjectQuestion slot="lk2" next="pf3" />
           </div>
         );
       case 'pf3':
@@ -432,7 +437,7 @@ export default function App() {
                   <p key={i} className="rounded-xl bg-white px-4 py-3 text-sm leading-relaxed text-slate-800 ring-1 ring-slate-200">• {v.message}{v.detail ? ` ${v.detail}` : ''}</p>
                 ))}
                 <div className="flex flex-wrap gap-2">
-                  <button type="button" onClick={() => goto('lk')} className="min-h-[48px] rounded-full bg-slate-900 px-5 text-sm font-bold text-white active:scale-95">Zur 1. Frage (LKs)</button>
+                  <button type="button" onClick={() => goto('lk1')} className="min-h-[48px] rounded-full bg-slate-900 px-5 text-sm font-bold text-white active:scale-95">Zur 1. Frage (Leistungskurse)</button>
                 </div>
               </div>
             )}
@@ -573,7 +578,7 @@ export default function App() {
             onClick={() => {
               try { localStorage.setItem('kurswahlomat-welcomed', '1'); } catch { /* ignorieren */ }
               setShowWelcome(false);
-              goto('lk');
+              goto('lk1');
             }}
             className="mt-8 min-h-[56px] w-full rounded-full bg-blue-700 px-6 text-base font-black text-white shadow-sm transition-all hover:bg-blue-600 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-500/40 active:scale-[0.98]"
           >
@@ -608,10 +613,8 @@ export default function App() {
         <div className="mx-auto max-w-7xl px-4">
           <div className="flex items-center justify-between pb-1.5 text-[11px] font-bold">
             <span className="text-slate-400">Schritt {stepIndex + 1} von {steps.length} · {steps[stepIndex].label}</span>
-            <span className="tabular-nums text-slate-500">
-              {plan.totalCourses} Kurse · {plan.totalHours} Std.
-              {plan.deficitHours > 0 && <span className="ml-1.5 font-black text-amber-600">noch {plan.deficitHours} Std. fehlen</span>}
-              {plan.totalCourses < 32 && <span className="ml-1.5 font-black text-amber-600">noch {32 - plan.totalCourses} Kurse</span>}
+            <span className={`tabular-nums ${plan.hoursOk && plan.coursesOk ? 'text-emerald-600' : 'text-amber-600'}`}>
+              {plan.totalCourses}/32 Kurse · {plan.totalHours}/132 Std.
             </span>
           </div>
           <div className="flex h-1 gap-1" role="progressbar" aria-valuenow={stepIndex + 1} aria-valuemin={1} aria-valuemax={steps.length} aria-label={`Schritt ${stepIndex + 1} von ${steps.length}`}>
@@ -682,7 +685,7 @@ export default function App() {
           ] as [MobileTab, string, React.ReactNode][]).map(([t, label, icon]) => (
             <button
               key={t} type="button"
-              onClick={() => { setTab(t); if (t === 'plan') goto('plan'); if (t === 'wahl' && step === 'plan') goto(steps[0].id); }}
+              onClick={() => { setTab(t); if (t === 'plan') goto('plan'); if (t === 'wahl' && step === 'plan') goto(lastQuestionStep.current); }}
               className={`flex min-h-[56px] flex-col items-center justify-center gap-0.5 py-1 text-[12px] font-bold transition-colors ${tab === t ? 'text-blue-700' : 'text-slate-400'}`}
               aria-current={tab === t ? 'page' : undefined}
             >

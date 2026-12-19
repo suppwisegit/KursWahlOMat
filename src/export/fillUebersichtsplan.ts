@@ -1,6 +1,6 @@
 import type { CourseId } from '../domain/subjects';
 import type { PlanResult, SelectionState, Semester } from '../domain/types';
-import { ROW_FIELDS, FIELD_RECTS, ROW_CENTER_TOP, WHITEOUTS, Q_CENTERS } from './fieldMap';
+import { ROW_FIELDS, FIELD_RECTS, ROW_CENTER_TOP, Q_CENTERS } from './fieldMap';
 
 const PAGE_H = 841.92;
 const ALL4: Semester[] = ['Q1', 'Q2', 'Q3', 'Q4'];
@@ -65,6 +65,17 @@ export async function exportFilledPlan(plan: PlanResult, selection: SelectionSta
     whiteRect(rect);
     drawCentered(text, (rect[0] + rect[2]) / 2, (rect[1] + rect[3]) / 2, size);
   };
+
+  // Vorlage komplett leeren: alle Halbjahr-Zellen weiss uebermalen,
+  // damit keine Beispiel-Kreuze/-Striche der Vorlage durchscheinen.
+  // Die Werte des Plans werden danach neu gezeichnet (Feld-X rendern obenauf).
+  for (const sid of Object.keys(ROW_CENTER_TOP)) {
+    const cy = rowCyPdf(sid);
+    for (const sem of ALL4) {
+      const cx = Q_CENTERS[sem];
+      whiteRect([cx - 13, cy - 8, cx + 13, cy + 8]);
+    }
+  }
 
   // Zeile (zwei Buchstabenfelder + drittes Zeichenfeld)
   const rowId = plan.rowId ?? '';
@@ -138,55 +149,6 @@ export async function exportFilledPlan(plan: PlanResult, selection: SelectionSta
   // Sport-Theorie im Ski/Snow-Zeilenfeld beschriften
   if (plan.courses.some((c) => c.id === 'sportTheorie')) {
     setDropdown('Theorie_1', 'THEORIE');
-  }
-
-  // Vorgedruckte X-Zeilen korrigieren, falls der Plan vom Standard abweicht
-  // (Deutsch/Mathe immer 4, Geschichte-Pflicht Q3/Q4, EK immer Q1/Q2)
-  const staticPatterns: Record<string, { courseId: CourseId; sems: Semester[] }> = {
-    de: { courseId: 'de', sems: ALL4 },
-    ma: { courseId: 'ma', sems: ALL4 },
-    ge: { courseId: 'ge', sems: ['Q3', 'Q4'] },
-    ekSub: { courseId: 'ekSub', sems: ['Q1', 'Q2'] },
-  };
-  for (const [mapKey, cfg] of Object.entries(staticPatterns)) {
-    const course = plan.courses.find((c) => c.id === cfg.courseId);
-    const have = course ? [...course.semesters].sort() : [];
-    const want = [...cfg.sems].sort();
-    const same = have.length === want.length && have.every((s, i) => s === want[i]);
-    if (same) continue;
-    const cy = rowCyPdf(mapKey);
-    for (const sem of ALL4) {
-      const cx = Q_CENTERS[sem];
-      whiteRect([cx - 13, cy - 8, cx + 13, cy + 8]);
-      if (have.includes(sem)) drawCentered('x', cx, cy, 11);
-    }
-  }
-
-  // Zusatzkurse: vorgedruckte "--/--" an gewählten Semestern überdecken
-  for (const [mapKey, entries] of Object.entries(WHITEOUTS)) {
-    const courseId = mapKey === 'ski' ? 'sportTheorie' : (mapKey as CourseId);
-    const course = plan.courses.find((c) => c.id === courseId);
-    if (!course) continue;
-    const cy = rowCyPdf(mapKey);
-    for (const w of entries) {
-      if (!course.semesters.includes(w.q as Semester)) continue;
-      whiteRect(w.rect as [number, number, number, number]);
-      drawCentered('x', Q_CENTERS[w.q as Semester], cy, 11);
-    }
-  }
-
-  // Summen
-  setText('Summe_1', String(pflichtSum));
-  setText('Summe_2', String(plan.totalHours));
-  setText('Summe_3', String(plan.totalCourses));
-
-  // Sport: vorgedruckte Beispiel-X der Vorlage abdecken (die Feld-X rendern darüber)
-  {
-    const cy = rowCyPdf('sp');
-    for (const sem of ALL4) {
-      const cx = Q_CENTERS[sem];
-      whiteRect([cx - 13, cy - 8, cx + 13, cy + 8]);
-    }
   }
 
   form.updateFieldAppearances(font);
