@@ -101,17 +101,19 @@ export async function exportFilledPlan(plan: PlanResult, selection: SelectionSta
   // auf den naechsten Jahrgang aktualisieren: Eintritt 2027, Q1/Q2 = 27/28, Q3/Q4 = 28/29.
   // whiteRect + drawText mit den gemessenen Wort-Boxen der Vorlage (Top-Origin -> PDF-Koordinaten).
   {
-    const fixes: { box: [number, number, number, number]; text: string; size: number }[] = [
-      { box: [466.5, 36.1, 492.6, 54.3], text: '2027', size: 11.5 },
-      { box: [307.5, 89.1, 320.4, 104.6], text: '27', size: 8.5 },
-      { box: [323.1, 89.1, 336.0, 104.6], text: '28', size: 8.5 },
-      { box: [364.2, 89.1, 377.1, 104.6], text: '28', size: 8.5 },
-      { box: [379.8, 89.1, 392.7, 104.6], text: '29', size: 8.5 },
+    // Semesterzahlen exakt wie die gedruckten "20": Helvetica regular 10.4pt,
+    // Baseline auf Top-Origin 101.44 (gemessen an der Vorlage: Glyphenhoehe 7.44pt).
+    const fixes: { box: [number, number, number, number]; text: string; size: number; font: typeof bold; baseTop: number }[] = [
+      { box: [466.5, 36.1, 492.6, 54.3], text: '2027', size: 11.5, font: bold, baseTop: 51.8 },
+      { box: [307.5, 89.1, 320.4, 104.6], text: '27', size: 11, font: font, baseTop: 102.16 },
+      { box: [323.1, 89.1, 336.0, 104.6], text: '28', size: 11, font: font, baseTop: 102.16 },
+      { box: [364.2, 89.1, 377.1, 104.6], text: '28', size: 11, font: font, baseTop: 102.16 },
+      { box: [379.8, 89.1, 392.7, 104.6], text: '29', size: 11, font: font, baseTop: 102.16 },
     ];
     for (const f of fixes) {
       const [x0, y0, x1, y1] = f.box;
       whiteRect([x0, PAGE_H - y1, x1, PAGE_H - y0]);
-      page.drawText(f.text, { x: x0 + 1, y: PAGE_H - y1 + 2.5, size: f.size, font: bold, color: rgb(0, 0, 0) });
+      page.drawText(f.text, { x: x0 + 1, y: PAGE_H - f.baseTop, size: f.size, font: f.font, color: rgb(0, 0, 0) });
     }
   }
 
