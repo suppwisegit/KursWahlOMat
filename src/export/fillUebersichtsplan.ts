@@ -101,14 +101,14 @@ export async function exportFilledPlan(plan: PlanResult, selection: SelectionSta
   // auf den naechsten Jahrgang aktualisieren: Eintritt 2027, Q1/Q2 = 27/28, Q3/Q4 = 28/29.
   // whiteRect + drawText mit den gemessenen Wort-Boxen der Vorlage (Top-Origin -> PDF-Koordinaten).
   {
-    // Semesterzahlen exakt wie die gedruckten "20": Helvetica regular 10.4pt,
-    // Baseline auf Top-Origin 101.44 (gemessen an der Vorlage: Glyphenhoehe 7.44pt).
+    // Semesterzahlen exakt wie die gedruckten "20": Helvetica regular 10.2pt,
+    // Glyphenhoehe 7.44pt und Baseline 101.28 (eng um die Glyphen der Vorlage gemessen).
     const fixes: { box: [number, number, number, number]; text: string; size: number; font: typeof bold; baseTop: number }[] = [
       { box: [466.5, 36.1, 492.6, 54.3], text: '2027', size: 11.5, font: bold, baseTop: 51.8 },
-      { box: [307.5, 89.1, 320.4, 104.6], text: '27', size: 11, font: font, baseTop: 102.16 },
-      { box: [323.1, 89.1, 336.0, 104.6], text: '28', size: 11, font: font, baseTop: 102.16 },
-      { box: [364.2, 89.1, 377.1, 104.6], text: '28', size: 11, font: font, baseTop: 102.16 },
-      { box: [379.8, 89.1, 392.7, 104.6], text: '29', size: 11, font: font, baseTop: 102.16 },
+      { box: [307.5, 89.1, 320.4, 104.6], text: '27', size: 10.2, font: font, baseTop: 101.28 },
+      { box: [323.1, 89.1, 336.0, 104.6], text: '28', size: 10.2, font: font, baseTop: 101.28 },
+      { box: [364.2, 89.1, 377.1, 104.6], text: '28', size: 10.2, font: font, baseTop: 101.28 },
+      { box: [379.8, 89.1, 392.7, 104.6], text: '29', size: 10.2, font: font, baseTop: 101.28 },
     ];
     for (const f of fixes) {
       const [x0, y0, x1, y1] = f.box;
