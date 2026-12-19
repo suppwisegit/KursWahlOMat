@@ -60,6 +60,11 @@ export default function App() {
     return 'pflicht';
   });
   const [blocked, setBlocked] = useState<BlockedInfo | null>(null);
+  const [showWelcome, setShowWelcome] = useState<boolean>(() => {
+    try {
+      return !localStorage.getItem('kurswahlomat-welcomed') && !initial.selection.lk1 && !initial.selection.pf3;
+    } catch { return true; }
+  });
   const dialogRef = useRef<HTMLDivElement>(null);
 
   // Dialog: anfänglich fokussieren, Escape schließt, Fokus danach zurückgeben
@@ -201,6 +206,7 @@ export default function App() {
       setSelection(EMPTY_SELECTION);
       setExtras(EMPTY_EXTRAS);
       setStep('lk');
+      setShowWelcome(true);
       try { localStorage.removeItem(STORAGE_KEY); } catch { /* ignorieren */ }
     }
   };
@@ -489,6 +495,73 @@ export default function App() {
         );
     }
   };
+
+
+  if (showWelcome) {
+    const features = [
+      {
+        title: 'Schritt für Schritt',
+        text: 'Neun kurze Fragen führen dich durch deine Kurswahl – du weißt immer, was als Nächstes kommt.',
+        icon: <path d="M9.5 6h11M9.5 12h11M9.5 18h11M4 5.5l1 1L7 4.5M4 11.5l1 1 2-2M4 17.5l1 1 2-2" />,
+      },
+      {
+        title: 'Sofort geprüft',
+        text: 'Deine Wahl wird direkt gegen die echte Emmy-Tabelle geprüft. Geht etwas nicht, erklärt die App warum.',
+        icon: <path d="M20 6 9 17l-5-5" />,
+      },
+      {
+        title: 'Fertiger Übersichtsplan',
+        text: 'Am Ende steht dein kompletter Plan – inklusive Pflichtkursen, Stundenbilanz und PDF zum Ausdrucken.',
+        icon: <path d="M6 9V3h12v6M6 18H4a2 2 0 0 1-2-2v-5a2 2 0 0 1 2-2h16a2 2 0 0 1 2 2v5a2 2 0 0 1-2 2h-2" />,
+      },
+    ];
+    return (
+      <div className="flex min-h-screen items-center justify-center bg-slate-50 px-4 py-10">
+        <main className="w-full max-w-md animate-slide-up text-center">
+          <div className="mx-auto flex h-14 w-14 items-center justify-center rounded-2xl bg-blue-700 text-xl font-black text-white shadow-sm">EN</div>
+          <h1 className="mt-5 text-3xl font-black leading-tight tracking-tight text-slate-950">
+            Deine Kurswahl,<br />Schritt für Schritt.
+          </h1>
+          <p className="mx-auto mt-3 max-w-sm text-[15px] leading-relaxed text-slate-500">
+            Der Kurswahl-O-Mat nimmt dir das Formular- und Tabellenwirrwarr ab:
+            Du beantwortest ein paar Fragen und bekommst einen geprüften Übersichtsplan.
+          </p>
+
+          <ul className="mt-8 space-y-3 text-left">
+            {features.map((f) => (
+              <li key={f.title} className="flex gap-3.5 rounded-2xl border border-slate-200 bg-white p-4">
+                <span className="flex h-10 w-10 shrink-0 items-center justify-center rounded-xl bg-blue-50 text-blue-700">
+                  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" className="h-5 w-5" aria-hidden="true">{f.icon}</svg>
+                </span>
+                <span className="min-w-0">
+                  <span className="block text-[15px] font-bold text-slate-900">{f.title}</span>
+                  <span className="mt-0.5 block text-sm leading-relaxed text-slate-500">{f.text}</span>
+                </span>
+              </li>
+            ))}
+          </ul>
+
+          <button
+            type="button"
+            onClick={() => {
+              try { localStorage.setItem('kurswahlomat-welcomed', '1'); } catch { /* ignorieren */ }
+              setShowWelcome(false);
+              goto('lk');
+            }}
+            className="mt-8 min-h-[56px] w-full rounded-full bg-blue-700 px-6 text-base font-black text-white shadow-sm transition-all hover:bg-blue-600 focus-visible:outline-none focus-visible:ring-4 focus-visible:ring-blue-500/40 active:scale-[0.98]"
+          >
+            Los geht's →
+          </button>
+          <p className="mt-4 text-xs font-medium text-slate-400">
+            Dauert etwa 2 Minuten · Keine Anmeldung · Alles bleibt auf deinem Gerät
+          </p>
+          <p className="mx-auto mt-6 max-w-sm text-xs leading-relaxed text-slate-400">
+            Maßgeblich bleibt am Ende das Beratungsgespräch mit der Oberstufenkoordination.
+          </p>
+        </main>
+      </div>
+    );
+  }
 
   return (
     <div id="app-shell" className="min-h-screen bg-slate-50 pb-24 lg:pb-12">
