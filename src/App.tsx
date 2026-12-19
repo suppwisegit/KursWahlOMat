@@ -305,7 +305,7 @@ export default function App() {
       window.setTimeout(() => URL.revokeObjectURL(url), 4000);
     } catch (err) {
       console.error('PDF-Export fehlgeschlagen:', err);
-      window.alert('Der PDF-Export hat nicht geklappt. Bitte versuche es noch einmal.');
+      window.alert(`Der PDF-Export hat nicht geklappt: ${err instanceof Error ? err.message : String(err)}`);
     }
   };
 

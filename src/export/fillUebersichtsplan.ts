@@ -10,11 +10,15 @@ const ALL4: Semester[] = ['Q1', 'Q2', 'Q3', 'Q4'];
  * exakt mit den Planwerten. Namens-/Fremdsprachenfelder bleiben leer,
  * damit der Schüler sie selbst in der PDF ausfüllen kann.
  */
-export async function exportFilledPlan(plan: PlanResult, selection: SelectionState): Promise<Blob> {
+export async function exportFilledPlan(plan: PlanResult, selection: SelectionState, templateBytes?: ArrayBuffer): Promise<Blob> {
   const { PDFDocument, StandardFonts, PDFDropdown, PDFTextField, rgb } = await import('pdf-lib');
-  const res = await fetch(`${import.meta.env.BASE_URL}templates/uebersichtsplan.pdf`);
-  if (!res.ok) throw new Error('Vorlage konnte nicht geladen werden.');
-  const doc = await PDFDocument.load(await res.arrayBuffer());
+  let bytes = templateBytes;
+  if (!bytes) {
+    const res = await fetch(`${import.meta.env.BASE_URL}templates/uebersichtsplan.pdf`);
+    if (!res.ok) throw new Error('Vorlage konnte nicht geladen werden.');
+    bytes = await res.arrayBuffer();
+  }
+  const doc = await PDFDocument.load(bytes);
   const form = doc.getForm();
   const font = await doc.embedFont(StandardFonts.Helvetica);
   const bold = await doc.embedFont(StandardFonts.HelveticaBold);

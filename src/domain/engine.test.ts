@@ -209,3 +209,31 @@ describe('matchingRows (UI-Filterbasis)', () => {
     expect(rows.every((m) => m.row.allowed.lk1.includes('en') || m.row.allowed.lk2.includes('en'))).toBe(true);
   });
 });
+
+describe('PDF-Export (echtes Formular)', () => {
+  it('erzeugt eine gefüllte PDF mit großer Wahl (inkl. Zusatzkurse)', async () => {
+    const fs = await import('node:fs');
+    const path = await import('node:path');
+    const { exportFilledPlan } = await import('../export/fillUebersichtsplan');
+    const sel: SelectionState = { lk1: 'en', lk2: 'de', pf3: 'fr', pf4: 'pw', pkForm: 'PP', pkRef: 'in', pkBez: 'geo' };
+    const extras = {
+      ...EMPTY_EXTRAS,
+      kfSubject: 'mu' as SubjectId,
+      extras: [
+        { subject: 'enZ' as const, semesters: 4 as const, start: 'Q1' as const },
+        { subject: 'geoZ' as const, semesters: 2 as const, start: 'Q3' as const },
+        { subject: 'muZ' as const, semesters: 2 as const, start: 'Q1' as const },
+        { subject: 'bioZ' as const, semesters: 2 as const, start: 'Q3' as const },
+        { subject: 'in' as const, semesters: 4 as const, start: 'Q1' as const },
+        { subject: 'la' as const, semesters: 4 as const, start: 'Q1' as const },
+      ],
+    };
+    const plan = buildPlan(sel, extras);
+    const tplPath = path.resolve(process.cwd(), 'public/templates/uebersichtsplan.pdf');
+    const bytes = fs.readFileSync(tplPath);
+    const blob = await exportFilledPlan(plan, sel, bytes.buffer.slice(bytes.byteOffset, bytes.byteOffset + bytes.byteLength) as ArrayBuffer);
+    expect(blob.size).toBeGreaterThan(10000);
+    expect(blob.type).toBe('application/pdf');
+    fs.writeFileSync('/tmp/emmy/export-test.pdf', Buffer.from(await blob.arrayBuffer()));
+  }, 60000);
+});
