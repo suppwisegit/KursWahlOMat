@@ -1,16 +1,24 @@
 # Datenschutzerklärung (Privacy Policy)
 
-**Letzte Aktualisierung: 18. Dezember 2026**
+**Letzte Aktualisierung: 19. Dezember 2026**
 
 Diese Datenschutzerklärung klärt über Art, Umfang und Zweck der Verarbeitung
 personenbezogener Daten in der App „Emmy-Kurswahl-O-Mat“ auf.
 
-## 1. Grundprinzip: Keine Datenübertragung
+## 1. Grundprinzip: Keine Datenübertragung durch die App
 
-Die App läuft vollständig auf deinem Gerät (progressive Web-App). **Es werden
-keine personenbezogenen Daten, Kurswahl-Daten oder Eingaben an uns oder an
-Dritte übertragen.** Es gibt kein Backend, keine Nutzerkonten, keine
-Anmeldung und keine Analyse-/Trackingdienste.
+Die App-Logik läuft vollständig auf deinem Gerät (progressive Web-App). **Es
+werden keine personenbezogenen Daten, Kurswahl-Daten oder Eingaben durch die
+App an uns oder an Dritte übertragen.** Es gibt kein Backend, keine
+Nutzerkonten, keine Anmeldung und keine Analyse-/Trackingdienste.
+
+Ausnahme Hosting: Die App wird über GitHub Pages (GitHub, Inc.) ausgeliefert.
+Beim Abruf der Seite verarbeitet GitHub dabei technisch bedingt
+Zugriffsdaten (z. B. IP-Adresse, Uhrzeit, aufgerufene Dateien) in
+Server-Logfiles. Es gelten insoweit die Datenschutzbestimmungen von GitHub:
+https://docs.github.com/en/site-policy/privacy-policies/github-privacy-statement
+Auf die Logverarbeitung durch den Hostinganbieter haben wir keinen Einfluss;
+die App selbst sendet darüber hinaus keine Daten.
 
 Insbesondere werden **keine KI-Dienste** genutzt: Die Prüfung der Kurswahl
 erfolgt lokal per Regel-Engine gegen die Emmy-Tabelle. Es geht nichts an

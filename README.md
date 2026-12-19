@@ -91,5 +91,7 @@ React 19 + TypeScript + Vite, Tailwind CSS (lokal gebaut, kein CDN),
 
 ## Lizenz
 
-MIT (siehe `LICENSE`). Maßgeblich für die echte Kurswahl bleibt das
+MIT (siehe `LICENSE`) – ausgenommen ist die amtliche Formularvorlage
+(`public/templates/uebersichtsplan.pdf`, siehe `NOTICE.md`).
+Maßgeblich für die echte Kurswahl bleibt das
 Beratungsgespräch mit der Oberstufenkoordination.
