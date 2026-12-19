@@ -588,7 +588,7 @@ export default function App() {
             Dauert etwa 2 Minuten · Keine Anmeldung · Alles bleibt auf deinem Gerät
           </p>
           <p className="mx-auto mt-6 max-w-sm text-xs leading-relaxed text-slate-400">
-            Maßgeblich bleibt am Ende das Beratungsgespräch mit der Oberstufenkoordination.
+            Planungshilfe, kein offizielles Angebot der Schule. Grundlage ist die Emmy-Tabelle (Stand 04.02.2025). Für Fehler übernehmen wir keine Gewähr. Maßgeblich bleibt das Beratungsgespräch mit der Oberstufenkoordination.
           </p>
         </main>
       </div>
